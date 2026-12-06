@@ -159,9 +159,9 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
                 }
             tile.addView(face, FrameLayout.LayoutParams(-1, -1))
             val size = Style.dp(activity, 44f)
-            val minus = Style.button(activity, "−", "Remove $name") { confirmRemove(stack) }
             val inset = Style.dp(activity, 7f)
-            minus.background = InsetDrawable(minus.background, inset)
+            val minus = Style.button(activity, "−", "Remove $name",
+                InsetDrawable(activity.glass.surface(20), inset)) { confirmRemove(stack) }
             tile.addView(minus, FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.START))
             val corner =
                 ImageButton(activity).apply {

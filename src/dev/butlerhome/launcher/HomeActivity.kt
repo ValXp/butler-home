@@ -433,7 +433,7 @@ internal class HomeActivity : Activity() {
     }
 
     private fun addEditButton(text: String, label: String, action: Runnable) {
-        val b = Style.button(this, text, label, action)
+        val b = Style.button(this, text, label, action = action)
         b.textSize = (if (text.length > 1) 14 else 23).toFloat()
         editBar.addView(b, LinearLayout.LayoutParams(0, -1, 1f))
     }

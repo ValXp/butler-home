@@ -1,6 +1,7 @@
 package dev.butlerhome.launcher
 
 import android.content.Context
+import android.graphics.drawable.Drawable
 import android.graphics.Typeface
 import android.view.Gravity
 import android.view.View
@@ -57,13 +58,19 @@ internal object Style {
     }
 
     @JvmStatic
-    fun button(context: HomeActivity, glyph: String, label: String, action: Runnable) =
+    fun button(
+        context: HomeActivity,
+        glyph: String,
+        label: String,
+        material: Drawable = context.glass.surface(24),
+        action: Runnable,
+    ) =
         text(context, glyph, 22, INK).apply {
             contentDescription = label
             gravity = Gravity.CENTER
             minWidth = dp(context, 48f)
             minHeight = dp(context, 48f)
-            background = context.glass.surface(24)
+            background = material
             setOnClickListener { action.run() }
         }
 
