@@ -98,7 +98,7 @@ internal class WidgetPicker(
         search.textSize = 16f
         search.setTextColor(Style.INK)
         search.setHintTextColor(Style.MUTED)
-        search.background = activity.glass.surface(26, LiquidGlass.CONTROL)
+        search.background = activity.glass.surface(26, GlassControl.DRAWER_OPACITY)
         Style.pad(search, 14)
         view.addView(search, LinearLayout.LayoutParams(-1, Style.dp(activity, 52f)))
         list = ListView(activity)
@@ -237,14 +237,14 @@ internal class WidgetPicker(
         return row
     }
 
-    internal class PreviewBox(c: Context, provider: AppWidgetProviderInfo) : FrameLayout(c) {
+    internal class PreviewBox(c: HomeActivity, provider: AppWidgetProviderInfo) : FrameLayout(c) {
         @JvmField var mode: String = "icon"
         private var naturalW = 0
         private var naturalH = 0
         private var layout = false
 
         init {
-            background = Style.shape(c, 0x55363a42, 16)
+            background = c.glass.surface(16, GlassControl.DRAWER_OPACITY)
             clipChildren = true
             clipToPadding = true
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS

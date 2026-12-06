@@ -100,6 +100,7 @@ internal class Glass(private val context: Context) {
         editor().apply()
         updateSurfaces {
             it.tune(value)
+            (it.callback as? View)?.invalidateOutline()
             it.curvature(curvature)
             if (frostChanged) it.material(frost, false)
         }
@@ -116,9 +117,9 @@ internal class Glass(private val context: Context) {
 
     fun setCurvature(value: Int) = adjust(GlassControl.CURVATURE, value)
 
-    fun surface(radius: Int, kind: Int): LiquidGlass {
+    fun surface(radius: Int, opacityControl: GlassControl = GlassControl.DOCK_OPACITY): LiquidGlass {
         surfaces.removeIf { it.get() == null }
-        return LiquidGlass(context, radius, kind).also {
+        return LiquidGlass(context, radius, opacityControl).also {
             it.tune(tuning)
             it.material(frost, false)
             it.curvature(curvature)
@@ -130,16 +131,25 @@ internal class Glass(private val context: Context) {
     fun setFrost(value: Int) = adjust(GlassControl.FROST, value)
 
     fun prepare(dialog: AlertDialog) {
-        WindowMaterial(checkNotNull(dialog.window), LiquidGlass.PANEL, 32, true)
+        WindowMaterial(checkNotNull(dialog.window), 32, true)
+        checkNotNull(dialog.window).decorView.post {
+            for (id in listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL)) {
+                dialog.getButton(id)?.takeIf { it.visibility == View.VISIBLE }?.apply {
+                    backgroundTintList = null
+                    background = surface(24)
+                    setTextColor(Style.INK)
+                    Style.legible(this)
+                }
+            }
+        }
     }
 
     inner class WindowMaterial(
         private val window: Window,
-        kind: Int,
         radius: Int,
         private val modal: Boolean,
     ) : View.OnAttachStateChangeListener {
-        private val background = surface(radius, kind)
+        private val background = surface(radius, GlassControl.DRAWER_OPACITY)
         private val manager = context.getSystemService(WindowManager::class.java)!!
         private var blur = false
         private var registered = false

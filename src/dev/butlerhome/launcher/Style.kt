@@ -2,7 +2,6 @@ package dev.butlerhome.launcher
 
 import android.content.Context
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
@@ -13,18 +12,15 @@ internal object Style {
     const val INK = 0xfff6f6f8.toInt()
     const val MUTED = 0xffc6c6cd.toInt()
     const val ACCENT = 0xffbdd9ff.toInt()
-    const val CARD = 0xd5393a40.toInt()
 
     @JvmStatic
     fun dp(context: Context, value: Float) =
         Math.round(value * context.resources.displayMetrics.density)
 
-    @JvmStatic
-    fun shape(context: Context, color: Int, radius: Int) =
-        GradientDrawable().apply {
-            setColor(color)
-            cornerRadius = dp(context, radius.toFloat()).toFloat()
-        }
+    fun legible(label: TextView) {
+        val density = label.resources.displayMetrics.density
+        label.setShadowLayer(2 * density, 0f, density, android.graphics.Color.BLACK)
+    }
 
     @JvmStatic
     fun text(context: Context, label: String?, size: Int, color: Int) =
@@ -32,6 +28,7 @@ internal object Style {
             text = label
             textSize = size.toFloat()
             setTextColor(color)
+            legible(this)
             fontFeatureSettings = "kern"
         }
 
@@ -60,18 +57,13 @@ internal object Style {
     }
 
     @JvmStatic
-    fun button(context: Context, glyph: String, label: String, action: Runnable) =
+    fun button(context: HomeActivity, glyph: String, label: String, action: Runnable) =
         text(context, glyph, 22, INK).apply {
             contentDescription = label
             gravity = Gravity.CENTER
             minWidth = dp(context, 48f)
             minHeight = dp(context, 48f)
-            background =
-                if (context is HomeActivity) {
-                    context.glass.surface(24, LiquidGlass.CONTROL)
-                } else {
-                    shape(context, CARD, 24)
-                }
+            background = context.glass.surface(24)
             setOnClickListener { action.run() }
         }
 

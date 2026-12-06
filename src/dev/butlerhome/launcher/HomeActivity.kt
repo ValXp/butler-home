@@ -321,7 +321,7 @@ internal class HomeActivity : Activity() {
 
     private fun createEditBar() {
         editBar = Style.row(this)
-        editBar.background = glass.surface(28, LiquidGlass.CONTROL)
+        editBar.background = glass.surface(28)
         Style.pad(editBar, 6)
         addEditButton("+", "Add widget") { newWidget() }
         addEditButton("Apps", "Find apps to add") { pages.show(2, true) }
@@ -435,7 +435,6 @@ internal class HomeActivity : Activity() {
     private fun addEditButton(text: String, label: String, action: Runnable) {
         val b = Style.button(this, text, label, action)
         b.textSize = (if (text.length > 1) 14 else 23).toFloat()
-        b.background = null
         editBar.addView(b, LinearLayout.LayoutParams(0, -1, 1f))
     }
 
@@ -548,7 +547,7 @@ internal class HomeActivity : Activity() {
         val frame = FrameLayout(this)
         frame.setOnClickListener { v: View? -> pages.show(1, true) }
         val body = FrameLayout(this)
-        drawerGlass = glass.surface(32, LiquidGlass.DRAWER)
+        drawerGlass = glass.surface(32, GlassControl.DRAWER_OPACITY)
         body.background = drawerGlass
         body.clipToOutline = true
         body.isClickable = true
@@ -587,7 +586,7 @@ internal class HomeActivity : Activity() {
     private fun createDrawerSearch(): FrameLayout {
         // Keep the wallpaper lens anchored when a long query scrolls inside the field.
         val searchPill = FrameLayout(this)
-        searchGlass = glass.surface(26, LiquidGlass.DRAWER)
+        searchGlass = glass.surface(26, GlassControl.DRAWER_OPACITY)
         searchPill.background = searchGlass
         search = EditText(this)
         search.isSingleLine = true
@@ -675,7 +674,7 @@ internal class HomeActivity : Activity() {
         val bubble = Style.text(this, "", 26, Style.INK)
         letterBubble = bubble
         bubble.gravity = Gravity.CENTER
-        bubble.background = glass.surface(18, LiquidGlass.CONTROL)
+        bubble.background = glass.surface(18)
         bubble.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         bubble.visibility = View.INVISIBLE
         root.addView(
@@ -2058,7 +2057,7 @@ internal class HomeActivity : Activity() {
                 if (glass.hasBackdrop()) {
                     "Lens active · using your wallpaper image."
                 } else {
-                    "Lens is off. Choose a wallpaper folder to enable refraction and 30-minute rotation. Until then, the dock uses a drawn translucent material."
+                    "Lens is off. Choose a wallpaper folder to enable refraction and 30-minute rotation. Until then, launcher surfaces use translucent glass."
                 },
                 16,
                 Style.MUTED,

@@ -13,7 +13,6 @@ import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
 import android.content.DialogInterface
 import android.content.Intent
-import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.os.Build
 import android.os.Bundle
@@ -120,7 +119,11 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
 
     fun tile(stack: HomeStore.Stack): View {
         stack.maxHostHeightPx = 0
-        val tile = FrameLayout(activity)
+        val tile = FrameLayout(activity).apply {
+            background = activity.glass.surface(16)
+            clipToOutline = true
+            Style.pad(this, 2)
+        }
         val content: FrameLayout = WidgetViewport(activity)
         tile.addView(content, FrameLayout.LayoutParams(-1, -1))
         if (!stack.ids.isEmpty()) {
@@ -139,7 +142,7 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
             val position =
                 Style.text(activity, "${stack.selected + 1}/${stack.ids.size}", 11, Style.INK)
             position.tag = "stack-position"
-            position.background = Style.shape(activity, Style.CARD, 12)
+            position.background = activity.glass.surface(12)
             position.setPadding(Style.dp(activity, 5f), 0, Style.dp(activity, 5f), 0)
             tile.addView(position, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END))
         }
@@ -158,12 +161,11 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
             val size = Style.dp(activity, 44f)
             val minus = Style.button(activity, "−", "Remove $name") { confirmRemove(stack) }
             val inset = Style.dp(activity, 7f)
-            minus.background = InsetDrawable(Style.shape(activity, 0xffeeeeef.toInt(), 20), inset)
-            minus.setTextColor(0xff29292a.toInt())
+            minus.background = InsetDrawable(minus.background, inset)
             tile.addView(minus, FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.START))
             val corner =
                 ImageButton(activity).apply {
-                    background = null
+                    background = InsetDrawable(activity.glass.surface(20), inset)
                     setPadding(0, 0, 0, 0)
                     setImageResource(R.drawable.ic_widget_resize)
                     contentDescription = "Resize $name"
@@ -209,12 +211,7 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
         manager.getAppWidgetInfo(id)?.loadLabel(activity.packageManager) ?: "Unavailable widget"
 
     private fun resizeHandle(handle: View, tile: View, stack: HomeStore.Stack) {
-        val preview =
-            GradientDrawable().apply {
-                setColor(0x443e9bff)
-                setStroke(Style.dp(activity, 2f), Style.ACCENT)
-                cornerRadius = Style.dp(activity, 18f).toFloat()
-            }
+        val preview = activity.glass.surface(18)
         var startX = 0f
         var startY = 0f
         var width = stack.w
@@ -277,9 +274,45 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
         container.addView(widgetView(container, stack, id), FrameLayout.LayoutParams(-1, -1))
     }
 
+    private fun reconnectButton(
+        id: Int,
+        pick: () -> Unit,
+        connect: (AppWidgetProviderInfo) -> Unit,
+    ): View {
+        val saved = HomeSettings.preferences(activity, "layout").getString("widgetProvider$id", null)
+        val component = saved?.let(android.content.ComponentName::unflattenFromString)
+        val provider =
+            AppWidgetManager.getInstance(activity).installedProviders.firstOrNull {
+                it.provider == component
+            }
+        val name = provider?.loadLabel(activity.packageManager) ?: component?.shortClassName
+        return android.widget.Button(activity).apply {
+            backgroundTintList = null
+            background = activity.glass.surface(16)
+            Style.legible(this)
+            text = if (name == null) "Reconnect widget" else "Reconnect widget\n$name"
+            gravity = Gravity.CENTER
+            setOnClickListener {
+                when {
+                    provider != null -> connect(provider)
+                    component == null -> pick()
+                    else ->
+                        Glass.Builder(activity)
+                            .setTitle("Widget app unavailable")
+                            .setMessage(
+                                "Install ${component.packageName} to reconnect this widget, or choose another widget for this spot."
+                            )
+                            .setPositiveButton("Choose widget") { _, _ -> pick() }
+                            .setNegativeButton("Cancel", null)
+                            .show()
+                }
+            }
+        }
+    }
+
     private fun widgetView(container: FrameLayout, stack: HomeStore.Stack, id: Int): View {
         if (id < -1)
-            return RestoredWidgets.button(activity, id, { pick(stack, id) }) { provider ->
+            return reconnectButton(id, { pick(stack, id) }) { provider ->
                 if (store.pending() != -1) pendingMenu() else beginBind(stack, provider, id)
             }
         val info = manager.getAppWidgetInfo(id)
@@ -769,7 +802,7 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
 
     private fun memberEditor(s: HomeStore.Stack): View {
         val body = Style.col(activity)
-        body.background = Style.shape(activity, Style.CARD, 18)
+        body.background = activity.glass.surface(18)
         val rows = Style.col(activity)
         val scroll = ScrollView(activity).apply { addView(rows) }
         body.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -826,7 +859,11 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
     }
 
     private fun rename(s: HomeStore.Stack) {
-        val input = EditText(activity)
+        val input = EditText(activity).apply {
+            backgroundTintList = null
+            background = activity.glass.surface(16, GlassControl.DRAWER_OPACITY)
+            Style.pad(this, 12)
+        }
         input.setSingleLine()
         input.setText(s.name)
         Style.pad(input, 20)

@@ -35,6 +35,7 @@ class WidgetScrollInstrumentation : Instrumentation() {
             "Widget scroll test", null, null, null,
         ) as HomeActivity
         val store = HomeStore(home)
+        home.glass = Glass(home)
         val panel = WidgetPanel(home, store)
         val pages = Pages(home)
         val grid = GridSurface(home, 0)

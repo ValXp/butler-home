@@ -4,10 +4,8 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.content.Context
-import android.graphics.Outline
 import android.view.Gravity
 import android.view.View
-import android.view.ViewOutlineProvider
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import kotlin.math.max
@@ -34,18 +32,6 @@ internal class GlassDock(
     @JvmField var entranceCount: Int = 0
 
     init {
-        content.outlineProvider =
-            object : ViewOutlineProvider() {
-                override fun getOutline(v: View, outline: Outline) {
-                    outline.setRoundRect(
-                        0,
-                        0,
-                        v.width,
-                        v.height,
-                        Style.dp(activity, corner.toFloat()).toFloat(),
-                    )
-                }
-            }
         content.clipToOutline = true
         pending = activity.store.prefs.getBoolean("dockReturnPending", false)
         if (pending) content.alpha = if (ValueAnimator.areAnimatorsEnabled()) RETURN_ALPHA else 1f
@@ -107,7 +93,7 @@ internal class GlassDock(
         content.visibility = if (visible) View.VISIBLE else View.INVISIBLE
         if (height != lastHeight) {
             corner = Math.round(height * .42f)
-            content.background = activity.glass.surface(corner, LiquidGlass.DOCK)
+            content.background = activity.glass.surface(corner)
             content.invalidateOutline()
         }
         if (width != lastWidth || height != lastHeight) {

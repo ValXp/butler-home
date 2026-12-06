@@ -1,7 +1,6 @@
 package dev.butlerhome.launcher
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
 import android.content.ActivityNotFoundException
@@ -30,7 +29,7 @@ internal object SettingsDocuments {
         }
     }
 
-    fun result(home: Activity, request: Int, result: Int, data: Intent?): Boolean {
+    fun result(home: HomeActivity, request: Int, result: Int, data: Intent?): Boolean {
         if (request != EXPORT && request != IMPORT) return false
         val uri = data?.data
         if (result != Activity.RESULT_OK || uri == null) return true
@@ -89,8 +88,8 @@ internal object SettingsDocuments {
             .toMap()
     }
 
-    private fun confirm(home: Activity, restore: () -> Unit) {
-        AlertDialog.Builder(home)
+    private fun confirm(home: HomeActivity, restore: () -> Unit) {
+        Glass.Builder(home)
             .setTitle("Import home settings?")
             .setMessage(
                 "Replace your dock, home layout, hidden apps, glass and wallpaper settings with this backup?"

@@ -3,7 +3,6 @@ package dev.butlerhome.launcher
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
-import android.graphics.RectF
 import android.os.Build
 import android.view.DragEvent
 import android.view.MotionEvent
@@ -20,7 +19,7 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-/** The grid is visible only while editing. Collision checks use persisted cells. */
+/** Cells guide placement. Only the active drop destination is drawn. */
 internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGroup(activity) {
     private var rows: Int = HomeStore.HOME_ROWS
     private var baseHeight = 0
@@ -32,7 +31,12 @@ internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGrou
     private var hoverX = -1
     private var hoverY = -1
     private var dragging: DragItem? = null
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val dropGlass by lazy { activity.glass.surface(16).also { it.callback = this } }
+    private val dropGlyph = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        textSize = Style.dp(activity, 24f).toFloat()
+        setShadowLayer(3f, 0f, 1f, android.graphics.Color.BLACK)
+    }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         // Only touches unclaimed by child widgets arrive here. Never intercept provider gestures.
@@ -309,35 +313,6 @@ internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGrou
     override fun dispatchDraw(c: Canvas) {
         super.dispatchDraw(c)
         if (!activity.editing) return
-        paint.color = 0x44ffffff
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = Style.dp(activity, 1f).toFloat()
-        if (page == 0) {
-            for (p in activity.store.placements()) {
-                if (p.page == page) {
-                    c.drawRoundRect(
-                        RectF(bounds(p)),
-                        Style.dp(activity, 16f).toFloat(),
-                        Style.dp(activity, 16f).toFloat(),
-                        paint,
-                    )
-                }
-            }
-        } else {
-            for (y in 0..<rows) {
-                for (x in 0..3) {
-                    c.drawRoundRect(
-                        x * cellW() + 8,
-                        topOf(y) + 8,
-                        (x + 1) * cellW() - 8,
-                        topOf(y + 1) - 8,
-                        18f,
-                        18f,
-                        paint,
-                    )
-                }
-            }
-        }
         val drag = dragging ?: return
         if (hoverX < 0) return
         val source = drag.placement
@@ -348,11 +323,13 @@ internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGrou
             activity.store.stackAt(page, hoverX, hoverY, it)
         }
         val free = activity.store.vacant(source.takeIf { drag.widgetId == null }, page, left, hoverY, width, height)
-        paint.style = Paint.Style.FILL
-        paint.color = if (target != null || free) 0x668fd6b1 else 0x66d68f8f
-        val radius = Style.dp(activity, 16f).toFloat()
         val rect = target?.let { bounds(it) } ?: bounds(left, hoverY, width, height)
-        c.drawRoundRect(RectF(rect), radius, radius, paint)
+        dropGlass.bounds = rect
+        dropGlass.draw(c)
+        val valid = target != null || free
+        dropGlyph.color = if (valid) Style.INK else 0xffffb4ab.toInt()
+        c.drawText(if (valid) "✓" else "×", rect.exactCenterX(),
+            rect.exactCenterY() - (dropGlyph.ascent() + dropGlyph.descent()) / 2, dropGlyph)
     }
 
     /** Static widgets share vertical drags with the page. Interactive content keeps its gesture. */

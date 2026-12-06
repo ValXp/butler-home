@@ -10,7 +10,7 @@ internet connection is required.
 ## Arrange widgets
 
 On the widget page, hold an empty spot or a widget, then tap **+ Widget**.
-Each choice adds a separate widget. Drag its lower-right corner to resize it,
+Edit mode leaves the wallpaper clear. Items still snap into place and a target appears during a drag. Each choice adds a separate widget. Drag its lower-right corner to resize it,
 or tap the corner to choose an exact size. Hold the middle of a widget and
 drop it on another to stack them. The stack takes the destination widget’s size.
 
@@ -30,7 +30,7 @@ Default apps → Home app**. The exact wording varies by phone.
 ## Adjust the glass
 
 Hold empty space, then open **⋯ → Glass appearance**. With a wallpaper folder
-selected on Android 13 or newer, the dock, app drawer, and search pill sample
+selected on Android 13 or newer, buttons, widget frames, dock, picker, dialogs, drawer, and search sample
 the picture behind them. Changes apply as you move the sliders.
 
 - Adjust frostiness, curvature, refraction width, corner roundness, color separation,
@@ -38,7 +38,7 @@ the picture behind them. Changes apply as you move the sliders.
 - Choose the tint strength and its red, green, and blue levels.
 - Set the highlight strength and direction, ambient and opposite-edge lighting,
   highlight line width, and inner glow strength and width.
-- Set the dock opacity separately from the drawer and search pill.
+- Set opacity for home surfaces and controls separately from the drawer, search, and panels.
 
 **Reset to defaults** restores just the glass controls. Settings backups include
 every control. Older backups keep their saved frostiness and curvature and use
@@ -111,7 +111,7 @@ javac -cp build/test -d build/test tests/BoxBlurTest.java
 kotlin -cp build/test dev.butlerhome.launcher.BoxBlurTest
 ```
 
-On Android 13 and newer, the dock, app drawer, and search pill use a native
+On Android 13 and newer, launcher surfaces use a native
 port of the [Glisse wallpaper lens](https://github.com/0kzh/glisse/blob/91ea5e93786588b57c952ba28add1a4192caecc0/src/internal/optics.ts)
 when a launcher wallpaper is available. The [Glisse MIT license](res/raw/glisse_license.txt)
 is included in the APK.

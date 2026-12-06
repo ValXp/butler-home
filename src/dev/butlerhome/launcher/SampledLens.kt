@@ -36,8 +36,8 @@ internal enum class GlassControl(
   RIM("rimWidth", "Highlight line width", 1, 12, " dp"),
   GLOW("glowStrength", "Inner glow strength", 45),
   GLOW_WIDTH("glowWidth", "Inner glow width", 4, 40, " dp"),
-  DOCK_OPACITY("dockGlassOpacity", "Dock glass opacity", 100),
-  DRAWER_OPACITY("drawerGlassOpacity", "Drawer and search glass opacity", 63);
+  DOCK_OPACITY("dockGlassOpacity", "Home and control glass opacity", 100),
+  DRAWER_OPACITY("drawerGlassOpacity", "Drawer and panel glass opacity", 63);
 
   val minimum: Int
     get() = if (this == ZOOM) 25 else 0

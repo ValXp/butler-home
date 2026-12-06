@@ -1,6 +1,5 @@
 package dev.butlerhome.launcher
 
-import android.graphics.drawable.StateListDrawable
 import android.view.DragEvent
 import android.view.Gravity
 import android.view.View
@@ -23,13 +22,7 @@ internal class AppDropTargets(private val home: HomeActivity) : LinearLayout(hom
         target.gravity = Gravity.CENTER
         target.contentDescription = label
         target.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
-        val background = StateListDrawable()
-        background.addState(
-            intArrayOf(android.R.attr.state_activated),
-            Style.shape(home, if (uninstall) -0x79c3bf else -0xcaa07d, 28),
-        )
-        background.addState(IntArray(0), home.glass.surface(28, LiquidGlass.CONTROL))
-        target.background = background
+        target.background = home.glass.surface(28)
         val glyph = ImageView(home)
         glyph.setImageResource(icon)
         target.addView(glyph, LayoutParams(Style.dp(home, 23f), Style.dp(home, 23f)))
@@ -39,10 +32,10 @@ internal class AppDropTargets(private val home: HomeActivity) : LinearLayout(hom
         target.setOnDragListener { view: View?, event: DragEvent ->
             if (active == null || event.localState !== active) return@setOnDragListener false
             when (event.action) {
-                DragEvent.ACTION_DRAG_ENTERED -> target.isActivated = true
-                DragEvent.ACTION_DRAG_EXITED -> target.isActivated = false
+                DragEvent.ACTION_DRAG_ENTERED -> target.alpha = .65f
+                DragEvent.ACTION_DRAG_EXITED -> target.alpha = 1f
                 DragEvent.ACTION_DROP -> {
-                    target.isActivated = false
+                    target.alpha = 1f
                     home.dropApp(active!!, uninstall)
                 }
 
@@ -65,7 +58,7 @@ internal class AppDropTargets(private val home: HomeActivity) : LinearLayout(hom
         if (active == null) return
         active = null
         for (i in 0..<childCount) {
-            getChildAt(i).isActivated = false
+            getChildAt(i).alpha = 1f
         }
         visibility = GONE
         home.syncEditBar()
