@@ -22,7 +22,7 @@ import kotlin.math.abs
 /** Renew the coarse forecast area while Widgets is visible, only after Android consent. */
 internal class WidgetWeatherLocation(
     private val home: HomeActivity,
-    private val widgets: AppWidgetManager?,
+    private val widgets: AppWidgetManager?
 ) {
     private val locations: LocationManager? = home.getSystemService(LocationManager::class.java)
     private val keyguard: KeyguardManager? = home.getSystemService(KeyguardManager::class.java)
@@ -45,17 +45,22 @@ internal class WidgetWeatherLocation(
         home.syncWidgetVisibility()
     }
 
-    private fun allowed(): Boolean {
-        return home.checkSelfPermission(COARSE) == PackageManager.PERMISSION_GRANTED
-    }
+    private fun allowed(): Boolean =
+        home.checkSelfPermission(COARSE) == PackageManager.PERMISSION_GRANTED
 
     fun needsPermission() = CompanionConfig.ENABLED && !allowed()
 
     fun requestFromSettings() {
         if (!needsPermission()) return
-        if (preferences.getBoolean("asked", false) && !home.shouldShowRequestPermissionRationale(COARSE)) {
-            home.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                Uri.fromParts("package", home.packageName, null)))
+        if (preferences.getBoolean("asked", false) &&
+            !home.shouldShowRequestPermissionRationale(COARSE)
+        ) {
+            home.startActivity(
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", home.packageName, null)
+                )
+            )
         } else {
             home.requestPermissions(arrayOf(COARSE), REQUEST_PERMISSION)
         }
@@ -85,12 +90,10 @@ internal class WidgetWeatherLocation(
         findLocation()
     }
 
-    private fun screenAvailable(): Boolean {
-        return power != null &&
-            power.isInteractive &&
-            keyguard != null &&
-            !keyguard.isKeyguardLocked
-    }
+    private fun screenAvailable(): Boolean = power != null &&
+        power.isInteractive &&
+        keyguard != null &&
+        !keyguard.isKeyguardLocked
 
     private fun hasWeather(stacks: List<HomeStore.Stack>): Boolean {
         for (stack in stacks) {
@@ -99,8 +102,8 @@ internal class WidgetWeatherLocation(
                 val info = widgets!!.getAppWidgetInfo(id)
                 if (
                     info != null &&
-                        PROVIDER == info.provider.className &&
-                        PACKAGE == info.provider.packageName
+                    PROVIDER == info.provider.className &&
+                    PACKAGE == info.provider.packageName
                 ) {
                     return true
                 }
@@ -122,14 +125,18 @@ internal class WidgetWeatherLocation(
                 val cached = locations.getLastKnownLocation(provider)
                 if (
                     usable(cached) &&
-                        (recent == null ||
-                            cached!!.elapsedRealtimeNanos > recent.elapsedRealtimeNanos)
+                    (
+                        recent == null ||
+                            cached!!.elapsedRealtimeNanos > recent.elapsedRealtimeNanos
+                        )
                 ) {
                     recent = cached
                 }
             } catch (unavailable: IllegalArgumentException) {
                 // Provider state can change while the launcher is visible.
-            } catch (unavailable: SecurityException) {}
+            } catch (unavailable: SecurityException) {
+                // Location permission may have changed since the initial check.
+            }
         }
         if (recent != null) {
             Log.i(TAG, "Fresh approximate fix from platform cache")
@@ -140,8 +147,11 @@ internal class WidgetWeatherLocation(
             val source = CancellationSignal()
             attempt.sources.add(source)
             try {
-                locations!!.getCurrentLocation(provider, source, home.mainExecutor) {
-                    location: Location? ->
+                locations!!.getCurrentLocation(
+                    provider,
+                    source,
+                    home.mainExecutor
+                ) { location: Location? ->
                     if (request != attempt) return@getCurrentLocation
                     if (usable(location)) {
                         Log.i(TAG, "Fresh approximate fix from provider")
@@ -211,7 +221,7 @@ internal class WidgetWeatherLocation(
     private fun publish(location: Location?) {
         if (
             home.packageManager.checkSignatures(home.packageName, PACKAGE) !=
-                PackageManager.SIGNATURE_MATCH
+            PackageManager.SIGNATURE_MATCH
         ) {
             Log.i(TAG, "Weather location receiver signature unavailable")
             return
@@ -235,7 +245,7 @@ internal class WidgetWeatherLocation(
                 "Weather location sent without a fix"
             } else {
                 "Weather location sent with an approximate fix"
-            },
+            }
         )
     }
 
@@ -252,8 +262,6 @@ internal class WidgetWeatherLocation(
         private const val FIRST_RETRY_MS: Long = 60000
 
         @JvmStatic
-        fun cell(degrees: Double): Int {
-            return Math.round(degrees * 20).toInt()
-        }
+        fun cell(degrees: Double): Int = Math.round(degrees * 20).toInt()
     }
 }

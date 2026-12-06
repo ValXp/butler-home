@@ -12,8 +12,8 @@ import org.json.JSONTokener
  * diagnostic logs, and unfinished picker operations are device state.
  */
 internal object SettingsBackup {
-    private const val format = "butler-home-settings"
-    private const val intervalMinutes = 30
+    private const val FORMAT = "butler-home-settings"
+    private const val INTERVAL_MINUTES = 30
 
     fun write(output: OutputStream, document: String) {
         output.bufferedWriter(Charsets.UTF_8).use { it.write(document) }
@@ -61,7 +61,7 @@ internal object SettingsBackup {
         }
         val hidden = (values["hidden"] as? Set<*>)?.map { it as String }?.sorted().orEmpty()
         return JSONObject()
-            .put("format", format)
+            .put("format", FORMAT)
             .put("version", 3)
             .put("folders", jsonArray("folders"))
             .put("installation", installation)
@@ -75,12 +75,12 @@ internal object SettingsBackup {
                 "wallpaper",
                 JSONObject()
                     .put("enabled", values["enabled"] ?: false)
-                    .put("intervalMinutes", intervalMinutes)
+                    .put("intervalMinutes", INTERVAL_MINUTES)
                     .put("folder", values["tree"] ?: "")
                     .put("lastImage", values["source"] ?: "")
                     .put("changedAt", values["changedAt"] ?: 0L)
                     .put("nextAt", values["nextAt"] ?: 0L)
-                    .put("setupShownVersion", values["setupShownVersion"] ?: 0),
+                    .put("setupShownVersion", values["setupShownVersion"] ?: 0)
             )
             .put("weatherLocationPromptShown", values["asked"] ?: false)
             .toString(2)
@@ -89,13 +89,13 @@ internal object SettingsBackup {
     fun decode(
         document: String,
         installation: String,
-        boundProviders: Map<Int, String>,
+        boundProviders: Map<Int, String>
     ): Map<String, Any> {
         val reader = JSONTokener(document)
         val root = reader.nextValue() as JSONObject
         require(
             reader.nextClean() == '\u0000' &&
-                root.text("format") == format &&
+                root.text("format") == FORMAT &&
                 root.integer("version", 1..3) in 1..3
         ) {
             "Unsupported settings backup"
@@ -112,7 +112,12 @@ internal object SettingsBackup {
             folder.text("name")
             val members = folder.getJSONArray("members")
             require(members.length() >= 2)
-            require((0 until members.length()).map { component(members.get(it) as String) }.distinct().size == members.length())
+            require(
+                (0 until members.length()).map {
+                    component(members.get(it) as String)
+                }.distinct().size ==
+                    members.length()
+            )
         }
         fun shortcut(value: String): String {
             if (value !in folderIds) return component(value)
@@ -121,7 +126,15 @@ internal object SettingsBackup {
         }
         fun components(key: String): List<String> {
             val array = root.getJSONArray(key)
-            val list = (0 until array.length()).map { if (key == "dock") shortcut(array.get(it) as String) else component(array.get(it) as String) }
+            val list = (0 until array.length()).map {
+                if (key ==
+                    "dock"
+                ) {
+                    shortcut(array.get(it) as String)
+                } else {
+                    component(array.get(it) as String)
+                }
+            }
             require(list.distinct().size == list.size)
             return list
         }
@@ -132,7 +145,7 @@ internal object SettingsBackup {
                 "dock" to JSONArray(components("dock")).toString(),
                 "hidden" to components("hiddenApps").toSet(),
                 "dockSizePercent" to root.integer("dockSizePercent", 100..200),
-                "asked" to root.flag("weatherLocationPromptShown"),
+                "asked" to root.flag("weatherLocationPromptShown")
             )
         require(values["dockSizePercent"] in setOf(100, 115, 130, 150, 175, 200)) {
             "Invalid dock size"
@@ -143,22 +156,27 @@ internal object SettingsBackup {
         } else {
             val legacy = mutableMapOf<String, Int>()
             for (control in GlassControl.entries) {
-                if (control == GlassControl.FROST || control == GlassControl.CURVATURE || glass.has(control.key)) {
-                    legacy[control.key] = glass.integer(control.key, control.minimum..control.maximum)
+                if (control == GlassControl.FROST || control == GlassControl.CURVATURE ||
+                    glass.has(control.key)
+                ) {
+                    legacy[control.key] =
+                        glass.integer(control.key, control.minimum..control.maximum)
                 }
             }
             GlassAppearance.saved(legacy)
         }
         val wallpaper = root.getJSONObject("wallpaper")
-        wallpaper.integer("intervalMinutes", intervalMinutes..intervalMinutes)
+        wallpaper.integer("intervalMinutes", INTERVAL_MINUTES..INTERVAL_MINUTES)
         for ((field, key) in listOf("folder" to "tree", "lastImage" to "source")) {
             val uri = wallpaper.text(field)
-            require(uri.isEmpty() || uri.startsWith("content://") && uri.length > 10)
+            require(uri.isEmpty() || (uri.startsWith("content://") && uri.length > 10))
             values[key] = uri
         }
         values["enabled"] = wallpaper.flag("enabled")
         require(values["enabled"] != true || values["tree"] != "")
-        for (key in listOf("changedAt", "nextAt")) values[key] = wallpaper.time(key)
+        for (key in listOf("changedAt", "nextAt")) {
+            values[key] = wallpaper.time(key)
+        }
         values["setupShownVersion"] = wallpaper.integer("setupShownVersion", 0..Int.MAX_VALUE)
         val keys = mutableSetOf<String>()
         val rows = List(2) { mutableMapOf<Int, Int>() }
@@ -198,9 +216,9 @@ internal object SettingsBackup {
                     require(old != 0 && old != -1 && seenIds.add(old))
                     val raw = widget.get("provider")
                     val name = if (raw === JSONObject.NULL) null else component(raw as String)
-                    if (sameInstall && old > 0 && name != null && boundProviders[old] == name)
+                    if (sameInstall && old > 0 && name != null && boundProviders[old] == name) {
                         ids.put(old)
-                    else {
+                    } else {
                         val id = placeholder--
                         if (name != null) values["widgetProvider$id"] = name
                         ids.put(id)

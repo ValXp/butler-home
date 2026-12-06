@@ -1,0 +1,44 @@
+name: Launcher release checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  style-and-secrets:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check Kotlin and scan Git history
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL https://github.com/pinterest/ktlint/releases/download/1.8.0/ktlint -o ktlint
+          curl -fsSL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o gitleaks.tgz
+          sha256sum -c <<'HASHES'
+          a3fd620207d5c40da6ca789b95e7f823c54e854b7fade7f613e91096a3706d75  ktlint
+          551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tgz
+          HASHES
+          tar -xzf gitleaks.tgz gitleaks
+          chmod +x ktlint
+          printf '[extend]\nuseDefault = true\n' > trusted.toml
+          ./gitleaks git --config "$PWD/trusted.toml" --gitleaks-ignore-path /dev/null --ignore-gitleaks-allow --redact "$GITHUB_WORKSPACE" >/dev/null 2>&1
+          printf 'root = true\n[*.{kt,kts}]\nktlint_code_style = android_studio\nmax_line_length = 100\n' > .editorconfig
+          git -C "$GITHUB_WORKSPACE" ls-files -z -- '*.kt' '*.kts' > kotlin-files
+          git -C "$GITHUB_WORKSPACE" show HEAD:checks/KotlinStyle.java > KotlinStyle.java
+          echo 'beab0747b46c88eeea164eab408d8c6b17658e9b03d9072fff614db4347e8c57  KotlinStyle.java' | sha256sum -c -
+          ln ktlint ktlint.jar
+          javac -proc:none -cp ktlint.jar KotlinStyle.java
+          mkdir kotlin-sources
+          sources=()
+          while IFS= read -r -d '' file; do
+            source_dir="kotlin-sources/${#sources[@]}"
+            mkdir "$source_dir"
+            source_file="$source_dir/${file##*/}"
+            git -C "$GITHUB_WORKSPACE" show "HEAD:$file" > "$source_file"
+            sources+=("$source_file")
+          done < kotlin-files
+          ./ktlint --editorconfig="$PWD/.editorconfig" 'kotlin-sources/**/*.kt' 'kotlin-sources/**/*.kts' >/dev/null 2>&1
+          java -cp .:ktlint.jar KotlinStyle "${sources[@]}"

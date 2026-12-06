@@ -12,183 +12,188 @@ import kotlin.math.roundToInt
 
 /** Stored values use the units shown by the appearance editor and backup document. */
 internal enum class GlassControl(
-  val key: String,
-  val label: String,
-  val initial: Int,
-  val maximum: Int = 100,
-  val unit: String = "%",
+    val key: String,
+    val label: String,
+    val initial: Int,
+    val maximum: Int = 100,
+    val unit: String = "%"
 ) {
-  FROST("frost", "Frostiness", 55),
-  CURVATURE("curvature", "Curvature", 35),
-  DEPTH("bevelWidth", "Refraction width", 40, 160, " dp"),
-  ROUNDNESS("cornerScale", "Corner roundness", 100, 200),
-  DISPERSION("dispersion", "Color separation", 20),
-  ZOOM("lensZoom", "Wallpaper magnification", 100, 200),
-  BRIGHTNESS("lensBrightness", "Wallpaper brightness", 100, 200),
-  SATURATION("lensSaturation", "Wallpaper saturation", 100, 200),
-  TINT("tintStrength", "Tint strength", 50),
-  RED("tintRed", "Red tint", 91),
-  GREEN("tintGreen", "Green tint", 94),
-  BLUE("tintBlue", "Blue tint", 97),
-  SHINE("highlightStrength", "Highlight strength", 20),
-  ANGLE("lightAngle", "Light direction", 225, 359, "°"),
-  AMBIENT("ambientLight", "Ambient highlight", 30),
-  FILL("fillLight", "Opposite-edge highlight", 60),
-  RIM("rimWidth", "Highlight line width", 1, 12, " dp"),
-  GLOW("glowStrength", "Inner glow strength", 45),
-  GLOW_WIDTH("glowWidth", "Inner glow width", 4, 40, " dp"),
-  DOCK_OPACITY("dockGlassOpacity", "Home and control glass opacity", 100),
-  DRAWER_OPACITY("drawerGlassOpacity", "Drawer and panel glass opacity", 63);
+    FROST("frost", "Frostiness", 55),
+    CURVATURE("curvature", "Curvature", 35),
+    DEPTH("bevelWidth", "Refraction width", 40, 160, " dp"),
+    ROUNDNESS("cornerScale", "Corner roundness", 100, 200),
+    DISPERSION("dispersion", "Color separation", 20),
+    ZOOM("lensZoom", "Wallpaper magnification", 100, 200),
+    BRIGHTNESS("lensBrightness", "Wallpaper brightness", 100, 200),
+    SATURATION("lensSaturation", "Wallpaper saturation", 100, 200),
+    TINT("tintStrength", "Tint strength", 50),
+    RED("tintRed", "Red tint", 91),
+    GREEN("tintGreen", "Green tint", 94),
+    BLUE("tintBlue", "Blue tint", 97),
+    SHINE("highlightStrength", "Highlight strength", 20),
+    ANGLE("lightAngle", "Light direction", 225, 359, "°"),
+    AMBIENT("ambientLight", "Ambient highlight", 30),
+    FILL("fillLight", "Opposite-edge highlight", 60),
+    RIM("rimWidth", "Highlight line width", 1, 12, " dp"),
+    GLOW("glowStrength", "Inner glow strength", 45),
+    GLOW_WIDTH("glowWidth", "Inner glow width", 4, 40, " dp"),
+    DOCK_OPACITY("dockGlassOpacity", "Home and control glass opacity", 100),
+    DRAWER_OPACITY("drawerGlassOpacity", "Drawer and panel glass opacity", 63);
 
-  val minimum: Int
-    get() = if (this == ZOOM) 25 else 0
+    val minimum: Int
+        get() = if (this == ZOOM) 25 else 0
 }
 
 /** An immutable snapshot can be shared by all current surfaces, including wallpaper fades. */
 internal class GlassTuning(read: (GlassControl) -> Int = { it.initial }) {
-  private val values =
-    IntArray(GlassControl.entries.size) { i ->
-      val control = GlassControl.entries[i]
-      read(control).coerceIn(control.minimum, control.maximum)
-    }
+    private val values =
+        IntArray(GlassControl.entries.size) { i ->
+            val control = GlassControl.entries[i]
+            read(control).coerceIn(control.minimum, control.maximum)
+        }
 
-  operator fun get(control: GlassControl) = values[control.ordinal]
+    operator fun get(control: GlassControl) = values[control.ordinal]
 
-  fun fraction(control: GlassControl) = get(control) / 100f
+    fun fraction(control: GlassControl) = get(control) / 100f
 }
 
 /** One appearance value for both the wallpaper shader and translucent fallback. */
 internal object GlassAppearance {
-  const val KEY = "glassTintLevel"
+    const val KEY = "glassTintLevel"
 
-  fun saved(values: Map<String, *>): Int =
-    ((values[KEY] ?: values[GlassControl.TINT.key] ?: values[GlassControl.FROST.key]) as? Int
-      ?: 0).coerceIn(0, 100)
+    fun saved(values: Map<String, *>): Int = (
+        (values[KEY] ?: values[GlassControl.TINT.key] ?: values[GlassControl.FROST.key]) as? Int
+            ?: 0
+        ).coerceIn(0, 100)
 
-  fun tuning(level: Int): GlassTuning {
-    val fraction = level.coerceIn(0, 100) / 100f
-    fun blend(clear: Int, tinted: Int) = (clear + (tinted - clear) * fraction).roundToInt()
-    return GlassTuning { control ->
-      when (control) {
-        GlassControl.FROST -> blend(14, 82)
-        GlassControl.CURVATURE -> blend(48, 30)
-        GlassControl.DEPTH -> blend(38, 26)
-        GlassControl.TINT -> blend(20, 76)
-        GlassControl.RED -> 12
-        GlassControl.GREEN -> 13
-        GlassControl.BLUE -> 16
-        GlassControl.BRIGHTNESS -> blend(100, 82)
-        GlassControl.SATURATION -> blend(105, 90)
-        GlassControl.DOCK_OPACITY -> blend(75, 100)
-        GlassControl.DRAWER_OPACITY -> blend(58, 94)
-        else -> control.initial
-      }
+    fun tuning(level: Int): GlassTuning {
+        val fraction = level.coerceIn(0, 100) / 100f
+        fun blend(clear: Int, tinted: Int) = (clear + (tinted - clear) * fraction).roundToInt()
+        return GlassTuning { control ->
+            when (control) {
+                GlassControl.FROST -> blend(14, 82)
+                GlassControl.CURVATURE -> blend(48, 30)
+                GlassControl.DEPTH -> blend(38, 26)
+                GlassControl.TINT -> blend(20, 76)
+                GlassControl.RED -> 12
+                GlassControl.GREEN -> 13
+                GlassControl.BLUE -> 16
+                GlassControl.BRIGHTNESS -> blend(100, 82)
+                GlassControl.SATURATION -> blend(105, 90)
+                GlassControl.DOCK_OPACITY -> blend(75, 100)
+                GlassControl.DRAWER_OPACITY -> blend(58, 94)
+                else -> control.initial
+            }
+        }
     }
-  }
 }
 
 /** Glisse's media lens, using the launcher's sharp and frosted wallpaper images. */
 internal class SampledLens {
-  private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-  private var shader: RuntimeShader? = null
-  private var source: LensImage? = null
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var shader: RuntimeShader? = null
+    private var source: LensImage? = null
 
-  fun draw(
-    canvas: Canvas,
-    image: LensImage?,
-    bounds: RectF,
-    corner: Float,
-    frost: Float,
-    curvature: Int,
-    density: Float,
-    x: Float,
-    y: Float,
-    screenW: Int,
-    screenH: Int,
-    alpha: Int,
-    tuning: GlassTuning,
-  ): Boolean {
-    if (
-      Build.VERSION.SDK_INT < 33 ||
-        !canvas.isHardwareAccelerated ||
-        image == null ||
-        image.sharp.isRecycled ||
-        image.frosted.isRecycled
-    ) {
-      return false
-    }
-
-    val lens =
-      shader
-        ?: RuntimeShader(PROGRAM).also {
-          shader = it
-          paint.shader = it
+    fun draw(
+        canvas: Canvas,
+        image: LensImage?,
+        bounds: RectF,
+        corner: Float,
+        frost: Float,
+        curvature: Int,
+        density: Float,
+        x: Float,
+        y: Float,
+        screenW: Int,
+        screenH: Int,
+        alpha: Int,
+        tuning: GlassTuning
+    ): Boolean {
+        if (
+            Build.VERSION.SDK_INT < 33 ||
+            !canvas.isHardwareAccelerated ||
+            image == null ||
+            image.sharp.isRecycled ||
+            image.frosted.isRecycled
+        ) {
+            return false
         }
-    if (source !== image) {
-      lens.setInputShader("scene", filtered(image.sharp))
-      lens.setInputShader("frostedScene", filtered(image.frosted))
-      source = image
+
+        val lens =
+            shader
+                ?: RuntimeShader(PROGRAM).also {
+                    shader = it
+                    paint.shader = it
+                }
+        if (source !== image) {
+            lens.setInputShader("scene", filtered(image.sharp))
+            lens.setInputShader("frostedScene", filtered(image.frosted))
+            source = image
+        }
+
+        val width = screenW.coerceAtLeast(1).toFloat()
+        val height = screenH.coerceAtLeast(1).toFloat()
+        val radius = minOf(corner, bounds.width() / 2, bounds.height() / 2)
+        lens.setFloatUniform("imageScale", image.sharp.width / width, image.sharp.height / height)
+        lens.setFloatUniform(
+            "frostScale",
+            image.frosted.width / width,
+            image.frosted.height / height
+        )
+        lens.setFloatUniform("origin", x, y)
+        lens.setFloatUniform("box", bounds.left, bounds.top, bounds.right, bounds.bottom)
+        lens.setFloatUniform("radius", radius)
+        lens.setFloatUniform("density", density)
+        lens.setFloatUniform("curvature", curvature / 100f)
+        lens.setFloatUniform("frost", frost / 100f)
+        lens.setFloatUniform(
+            "optics",
+            tuning[GlassControl.DEPTH].toFloat(),
+            tuning.fraction(GlassControl.DISPERSION),
+            tuning.fraction(GlassControl.ZOOM),
+            tuning.fraction(GlassControl.BRIGHTNESS)
+        )
+        lens.setFloatUniform("saturation", tuning.fraction(GlassControl.SATURATION))
+        lens.setFloatUniform(
+            "tint",
+            tuning.fraction(GlassControl.RED),
+            tuning.fraction(GlassControl.GREEN),
+            tuning.fraction(GlassControl.BLUE),
+            tuning.fraction(GlassControl.TINT)
+        )
+        val angle = Math.toRadians(tuning[GlassControl.ANGLE].toDouble())
+        lens.setFloatUniform(
+            "lightDirection",
+            kotlin.math.cos(angle).toFloat(),
+            kotlin.math.sin(angle).toFloat()
+        )
+        lens.setFloatUniform(
+            "light",
+            tuning.fraction(GlassControl.SHINE),
+            tuning.fraction(GlassControl.AMBIENT),
+            tuning.fraction(GlassControl.FILL),
+            tuning.fraction(GlassControl.GLOW)
+        )
+        lens.setFloatUniform(
+            "widths",
+            tuning[GlassControl.RIM] * density,
+            tuning[GlassControl.GLOW_WIDTH] * density
+        )
+        paint.alpha = alpha
+        canvas.drawRoundRect(bounds, radius, radius, paint)
+        return true
     }
 
-    val width = screenW.coerceAtLeast(1).toFloat()
-    val height = screenH.coerceAtLeast(1).toFloat()
-    val radius = minOf(corner, bounds.width() / 2, bounds.height() / 2)
-    lens.setFloatUniform("imageScale", image.sharp.width / width, image.sharp.height / height)
-    lens.setFloatUniform("frostScale", image.frosted.width / width, image.frosted.height / height)
-    lens.setFloatUniform("origin", x, y)
-    lens.setFloatUniform("box", bounds.left, bounds.top, bounds.right, bounds.bottom)
-    lens.setFloatUniform("radius", radius)
-    lens.setFloatUniform("density", density)
-    lens.setFloatUniform("curvature", curvature / 100f)
-    lens.setFloatUniform("frost", frost / 100f)
-    lens.setFloatUniform(
-      "optics",
-      tuning[GlassControl.DEPTH].toFloat(),
-      tuning.fraction(GlassControl.DISPERSION),
-      tuning.fraction(GlassControl.ZOOM),
-      tuning.fraction(GlassControl.BRIGHTNESS),
-    )
-    lens.setFloatUniform("saturation", tuning.fraction(GlassControl.SATURATION))
-    lens.setFloatUniform(
-      "tint",
-      tuning.fraction(GlassControl.RED),
-      tuning.fraction(GlassControl.GREEN),
-      tuning.fraction(GlassControl.BLUE),
-      tuning.fraction(GlassControl.TINT),
-    )
-    val angle = Math.toRadians(tuning[GlassControl.ANGLE].toDouble())
-    lens.setFloatUniform(
-      "lightDirection",
-      kotlin.math.cos(angle).toFloat(),
-      kotlin.math.sin(angle).toFloat(),
-    )
-    lens.setFloatUniform(
-      "light",
-      tuning.fraction(GlassControl.SHINE),
-      tuning.fraction(GlassControl.AMBIENT),
-      tuning.fraction(GlassControl.FILL),
-      tuning.fraction(GlassControl.GLOW),
-    )
-    lens.setFloatUniform(
-      "widths",
-      tuning[GlassControl.RIM] * density,
-      tuning[GlassControl.GLOW_WIDTH] * density,
-    )
-    paint.alpha = alpha
-    canvas.drawRoundRect(bounds, radius, radius, paint)
-    return true
-  }
+    private fun filtered(bitmap: Bitmap) =
+        BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+            filterMode = BitmapShader.FILTER_MODE_LINEAR
+        }
 
-  private fun filtered(bitmap: Bitmap) =
-    BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
-      filterMode = BitmapShader.FILTER_MODE_LINEAR
-    }
-
-  private companion object {
-    // Android adaptation of src/internal/optics.ts at 0kzh/glisse@91ea5e9.
-    // The MIT notice is packaged in res/raw/glisse_license.txt.
-    const val PROGRAM =
-      """
+    private companion object {
+        // Android adaptation of src/internal/optics.ts at 0kzh/glisse@91ea5e9.
+        // The MIT notice is packaged in res/raw/glisse_license.txt.
+        const val PROGRAM =
+            """
             uniform shader scene;
             uniform shader frostedScene;
             uniform float2 origin;
@@ -219,7 +224,8 @@ internal class SampledLens {
                 float2 corner = abs(local) - halfSize + radius;
                 float edge = length(max(corner, 0.0)) + min(max(corner.x, corner.y), 0.0) - radius;
                 float depth = min(optics.x * density, min(halfSize.x, halfSize.y));
-                float2 turn = abs(local) - halfSize + min(max(radius, depth), min(halfSize.x, halfSize.y));
+                float2 turn = abs(local) - halfSize
+                    + min(max(radius, depth), min(halfSize.x, halfSize.y));
                 float2 outward = min(turn.x, turn.y) > 0.0 ? sign(local) * normalize(turn)
                     : turn.x > turn.y ? float2(sign(local.x), 0.0) : float2(0.0, sign(local.y));
 
@@ -254,13 +260,15 @@ internal class SampledLens {
                 float tintAlpha = tint.w <= 0.5 ? baseTint * (2.0 * tint.w)
                     : mix(baseTint, 1.0, 2.0 * tint.w - 1.0);
                 color = mix(color, half3(tint.rgb), half(tintAlpha));
-                float line = widths.x > 0.0 ? clamp(1.0 + edge / max(widths.x, 0.001), 0.0, 1.0) : 0.0;
-                float glow = widths.y > 0.0 ? clamp(1.0 + edge / max(widths.y, 0.001), 0.0, 1.0) : 0.0;
+                float line = widths.x > 0.0
+                    ? clamp(1.0 + edge / max(widths.x, 0.001), 0.0, 1.0) : 0.0;
+                float glow = widths.y > 0.0
+                    ? clamp(1.0 + edge / max(widths.y, 0.001), 0.0, 1.0) : 0.0;
                 float facing = dot(outward, lightDirection);
                 float shine = light.x * mix(light.y, 1.0, max(facing, -light.z * facing))
                               * max(line * line, light.w * glow * glow);
                 return half4(mix(color, half3(1.0), half(shine)), 1.0);
             }
         """
-  }
+    }
 }

@@ -47,6 +47,7 @@ import kotlin.math.roundToInt
 /** Platform widget host. Chrome belongs only to edit mode, never the normal tile. */
 internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val store: HomeStore) {
     @JvmField val host: AppWidgetHost
+
     @JvmField val manager: AppWidgetManager = AppWidgetManager.getInstance(activity)
     private val motions = ArrayList<StackMotion>()
     private var listening = false
@@ -159,8 +160,12 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
             tile.addView(face, FrameLayout.LayoutParams(-1, -1))
             val size = Style.dp(activity, 44f)
             val inset = Style.dp(activity, 7f)
-            val minus = Style.button(activity, "−", "Remove $name",
-                InsetDrawable(Style.badge(activity), inset)) { confirmRemove(stack) }
+            val minus = Style.button(
+                activity,
+                "−",
+                "Remove $name",
+                InsetDrawable(Style.badge(activity), inset)
+            ) { confirmRemove(stack) }
             tile.addView(minus, FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.START))
             val corner =
                 ImageButton(activity).apply {
@@ -172,19 +177,19 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
                 }
             tile.addView(
                 corner,
-                FrameLayout.LayoutParams(size, size, Gravity.BOTTOM or Gravity.END),
+                FrameLayout.LayoutParams(size, size, Gravity.BOTTOM or Gravity.END)
             )
             resizeHandle(corner, tile, stack)
             if (ValueAnimator.areAnimatorsEnabled()) {
                 val rotation =
                     RotateAnimation(
-                            -.45f,
-                            .45f,
-                            Animation.RELATIVE_TO_SELF,
-                            .5f,
-                            Animation.RELATIVE_TO_SELF,
-                            .5f,
-                        )
+                        -.45f,
+                        .45f,
+                        Animation.RELATIVE_TO_SELF,
+                        .5f,
+                        Animation.RELATIVE_TO_SELF,
+                        .5f
+                    )
                         .apply {
                             duration = 175L
                             repeatMode = Animation.REVERSE
@@ -197,14 +202,15 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
         return tile
     }
 
-    private fun tileName(s: HomeStore.Stack): String =
-        if (s.name != "Widgets") s.name
-        else
-            when (s.ids.size) {
-                0 -> "Widget"
-                1 -> widgetName(s.ids.first())
-                else -> "Widget stack"
-            }
+    private fun tileName(s: HomeStore.Stack): String = if (s.name != "Widgets") {
+        s.name
+    } else {
+        when (s.ids.size) {
+            0 -> "Widget"
+            1 -> widgetName(s.ids.first())
+            else -> "Widget stack"
+        }
+    }
 
     private fun widgetName(id: Int): String =
         manager.getAppWidgetInfo(id)?.loadLabel(activity.packageManager) ?: "Unavailable widget"
@@ -227,40 +233,47 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
                     height = stack.h
                     handle.parent.requestDisallowInterceptTouchEvent(true)
                 }
+
                 MotionEvent.ACTION_MOVE -> {
                     val dx = event.rawX - startX
                     val dy = event.rawY - startY
                     moved =
                         moved ||
-                            maxOf(abs(dx), abs(dy)) >
-                                ViewConfiguration.get(activity).scaledTouchSlop
+                        maxOf(abs(dx), abs(dy)) >
+                        ViewConfiguration.get(activity).scaledTouchSlop
                     width = (stack.w + (dx / grid.cellW()).roundToInt()).coerceIn(1, HomeStore.COLS)
                     height =
                         (stack.h + (dy / grid.cellH()).roundToInt()).coerceIn(
                             1,
-                            HomeStore.HOME_ROWS,
+                            HomeStore.HOME_ROWS
                         )
                     val at =
-                        if (store.vacant(stack, stack.page, stack.x, stack.y, width, height))
+                        if (store.vacant(stack, stack.page, stack.x, stack.y, width, height)) {
                             intArrayOf(stack.x, stack.y)
-                        else store.findFree(stack, stack.page, width, height)
+                        } else {
+                            store.findFree(stack, stack.page, width, height)
+                        }
                     grid.overlay.remove(preview)
                     if (at != null && moved) {
                         preview.bounds = grid.bounds(at[0], at[1], width, height)
                         grid.overlay.add(preview)
                     }
                 }
+
                 MotionEvent.ACTION_UP,
                 MotionEvent.ACTION_CANCEL -> {
                     grid.overlay.remove(preview)
                     handle.parent.requestDisallowInterceptTouchEvent(false)
                     if (event.actionMasked == MotionEvent.ACTION_UP) {
-                        if (!moved) handle.performClick()
-                        else if (WidgetSizing.fit(activity, stack, width, height)) {
+                        if (!moved) {
+                            handle.performClick()
+                        } else if (WidgetSizing.fit(activity, stack, width, height)) {
                             stack.autoSize = false
                             store.save()
                             render()
-                        } else Style.toast(activity, "No room for that size")
+                        } else {
+                            Style.toast(activity, "No room for that size")
+                        }
                     }
                 }
             }
@@ -276,9 +289,12 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
     private fun reconnectButton(
         id: Int,
         pick: () -> Unit,
-        connect: (AppWidgetProviderInfo) -> Unit,
+        connect: (AppWidgetProviderInfo) -> Unit
     ): View {
-        val saved = HomeSettings.preferences(activity, "layout").getString("widgetProvider$id", null)
+        val saved = HomeSettings.preferences(
+            activity,
+            "layout"
+        ).getString("widgetProvider$id", null)
         val component = saved?.let(android.content.ComponentName::unflattenFromString)
         val provider =
             AppWidgetManager.getInstance(activity).installedProviders.firstOrNull {
@@ -294,26 +310,31 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
             setOnClickListener {
                 when {
                     provider != null -> connect(provider)
+
                     component == null -> pick()
-                    else ->
+
+                    else -> {
                         Glass.Builder(activity)
                             .setTitle("Widget app unavailable")
                             .setMessage(
-                                "Install ${component.packageName} to reconnect this widget, or choose another widget for this spot."
+                                "Install ${component.packageName} to reconnect this widget, " +
+                                    "or choose another widget for this spot."
                             )
                             .setPositiveButton("Choose widget") { _, _ -> pick() }
                             .setNegativeButton("Cancel", null)
                             .show()
+                    }
                 }
             }
         }
     }
 
     private fun widgetView(container: FrameLayout, stack: HomeStore.Stack, id: Int): View {
-        if (id < -1)
+        if (id < -1) {
             return reconnectButton(id, { pick(stack, id) }) { provider ->
                 if (store.pending() != -1) pendingMenu() else beginBind(stack, provider, id)
             }
+        }
         val info = manager.getAppWidgetInfo(id)
         if (info == null) {
             val unavailable = Style.text(activity, "Widget unavailable", 14, Style.MUTED)
@@ -343,7 +364,7 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
                         ol: Int,
                         ot: Int,
                         or: Int,
-                        ob: Int,
+                        ob: Int
                     ) {
                         val w = Math.round((r - l) / activity.resources.displayMetrics.density)
                         val h = Math.round((b - t) / activity.resources.displayMetrics.density)
@@ -362,7 +383,7 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
                                 boxes.add(SizeF(w.toFloat(), h.toFloat()))
                                 sizes.putParcelableArrayList(
                                     AppWidgetManager.OPTION_APPWIDGET_SIZES,
-                                    boxes,
+                                    boxes
                                 )
                             }
                             manager.updateAppWidgetOptions(id, sizes)
@@ -437,8 +458,10 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
             if (finished) return
             val commit =
                 !canceled &&
-                    (progress >= .28f ||
-                        progress >= .06f && -direction * velocity > Style.dp(activity, 650f)) &&
+                    (
+                        progress >= .28f ||
+                            (progress >= .06f && -direction * velocity > Style.dp(activity, 650f))
+                        ) &&
                     progress * viewport.height - direction * velocity * .12f > 0
             if (incoming == null) {
                 finish(false)
@@ -452,20 +475,22 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
             val distance = (abs((end - progress).toDouble()) * viewport.height).toFloat()
             val duration =
                 Math.round(
-                        max(
-                                100.0,
-                                min(
-                                    320.0,
-                                    (distance /
-                                            max(
-                                                Style.dp(activity, 800f).toDouble(),
-                                                abs(velocity.toDouble()),
-                                            ) * 1000)
-                                        .toDouble(),
-                                ),
-                            )
-                            .toFloat()
+                    max(
+                        100.0,
+                        min(
+                            320.0,
+                            (
+                                distance /
+                                    max(
+                                        Style.dp(activity, 800f).toDouble(),
+                                        abs(velocity.toDouble())
+                                    ) * 1000
+                                )
+                                .toDouble()
+                        )
                     )
+                        .toFloat()
+                )
                     .toLong()
             viewport.tag = "stack-settle"
             val animator = ValueAnimator.ofFloat(progress, end)
@@ -520,7 +545,8 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
                 if (!WidgetSizing.fitSelected(activity, stack)) {
                     Style.toast(
                         activity,
-                        "No room for this widget’s default size. Move the stack or choose dimensions.",
+                        "No room for this widget’s default size. Move the stack or choose " +
+                            "dimensions."
                     )
                 }
                 viewport.post { render() }
@@ -544,13 +570,11 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
             clipToPadding = true
         }
 
-        override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
-            return animation != null || super.onInterceptTouchEvent(e)
-        }
+        override fun onInterceptTouchEvent(e: MotionEvent): Boolean =
+            animation != null || super.onInterceptTouchEvent(e)
 
-        override fun onTouchEvent(e: MotionEvent): Boolean {
-            return animation != null || super.onTouchEvent(e)
-        }
+        override fun onTouchEvent(e: MotionEvent): Boolean =
+            animation != null || super.onTouchEvent(e)
 
         override fun onDetachedFromWindow() {
             motion?.cancel()
@@ -641,13 +665,15 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
                 if (activity.editing) return true
                 if (
                     !multiple &&
-                        abs(dy.toDouble()) > slop &&
-                        abs(dy.toDouble()) > abs(dx.toDouble()) * 1.3f
+                    abs(dy.toDouble()) > slop &&
+                    abs(dy.toDouble()) > abs(dx.toDouble()) * 1.3f
                 ) {
                     providerScroll =
                         providerScroll or
-                            (scrollable(getChildAt(0), if (dy < 0) 1 else -1, false) ||
-                                scrollable(getChildAt(0), if (dy < 0) -1 else 1, false))
+                        (
+                            scrollable(getChildAt(0), if (dy < 0) 1 else -1, false) ||
+                                scrollable(getChildAt(0), if (dy < 0) -1 else 1, false)
+                            )
                     if (providerScroll) return false
                     if (stack.ids.size > 1) {
                         cycling = true
@@ -691,16 +717,18 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
                 // interception occurs on MOVE. Start the same stack gesture here too.
                 if (
                     !cycling &&
-                        !multiple &&
-                        !activity.editing &&
-                        stack.ids.size > 1 &&
-                        abs(dy.toDouble()) > ViewConfiguration.get(activity).scaledTouchSlop &&
-                        abs(dy.toDouble()) > abs(dx.toDouble()) * 1.3f
+                    !multiple &&
+                    !activity.editing &&
+                    stack.ids.size > 1 &&
+                    abs(dy.toDouble()) > ViewConfiguration.get(activity).scaledTouchSlop &&
+                    abs(dy.toDouble()) > abs(dx.toDouble()) * 1.3f
                 ) {
                     providerScroll =
                         providerScroll or
-                            (scrollable(getChildAt(0), 1, false) ||
-                                scrollable(getChildAt(0), -1, false))
+                        (
+                            scrollable(getChildAt(0), 1, false) ||
+                                scrollable(getChildAt(0), -1, false)
+                            )
                     if (!providerScroll) {
                         cycling = true
                         parent.requestDisallowInterceptTouchEvent(true)
@@ -755,8 +783,9 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
         actions[if (s.page == 0) "Move to home" else "Move to widgets"] = {
             val page = 1 - s.page
             val at = store.findFree(s, page, s.w, s.h)
-            if (at == null) Style.toast(activity, "No room on that page")
-            else {
+            if (at == null) {
+                Style.toast(activity, "No room on that page")
+            } else {
                 store.move(s, page, at[0], at[1])
                 activity.pages.show(page, false)
                 render()
@@ -788,11 +817,16 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
                     store.save()
                     if (
                         s.key == store.pendingStack() &&
-                            (member == null ||
-                                member == store.prefs.getInt("pendingReplacement", 0))
-                    )
+                        (
+                            member == null ||
+                                member == store.prefs.getInt("pendingReplacement", 0)
+                            )
+                    ) {
                         cancelPending()
-                    for (id in removed) if (id > 0) host.deleteAppWidgetId(id)
+                    }
+                    for (id in removed) {
+                        if (id > 0) host.deleteAppWidgetId(id)
+                    }
                     render()
                 }
                 .create()
@@ -824,8 +858,11 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
             row.addView(label, LinearLayout.LayoutParams(0, -2, 1f))
             row.addView(
                 Style.button(activity, "↗", "Move $name out of stack") {
-                    if (store.detach(s, id)) render()
-                    else Style.toast(activity, "No room on this page")
+                    if (store.detach(s, id)) {
+                        render()
+                    } else {
+                        Style.toast(activity, "No room on this page")
+                    }
                 }
             )
             row.setOnDragListener { view, event ->
@@ -835,8 +872,12 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
                 if (drag.placement !== s) return@setOnDragListener false
                 when (event.action) {
                     DragEvent.ACTION_DRAG_ENTERED -> view.alpha = .65f
+
                     DragEvent.ACTION_DRAG_EXITED,
-                    DragEvent.ACTION_DRAG_ENDED -> view.alpha = 1f
+                    DragEvent.ACTION_DRAG_ENDED -> {
+                        view.alpha = 1f
+                    }
+
                     DragEvent.ACTION_DROP -> {
                         store.reorder(s, moved, index)
                         view.post { render() }
@@ -848,11 +889,11 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
         }
         body.addView(
             Style.button(activity, "Done", "Done editing stack") {
-                    closeMemberEditor()
-                    render()
-                }
+                closeMemberEditor()
+                render()
+            }
                 .apply { textSize = 14f },
-            LinearLayout.LayoutParams(-1, Style.dp(activity, 36f)),
+            LinearLayout.LayoutParams(-1, Style.dp(activity, 36f))
         )
         return body
     }
@@ -891,7 +932,7 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
                 activity,
                 "Columns × rows. Moves to a free position if needed.",
                 15,
-                Style.MUTED,
+                Style.MUTED
             )
         )
         val row = Style.row(activity)
@@ -980,7 +1021,9 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
         show(
             Glass.Builder(activity)
                 .setTitle("Widget setup unfinished")
-                .setItems(arrayOf("Continue setup", "Cancel setup")) { d: DialogInterface?, n: Int
+                .setItems(arrayOf("Continue setup", "Cancel setup")) {
+                        d: DialogInterface?,
+                        n: Int
                     ->
                     afterDialog { if (n == 0) resumePending() else cancelPending() }
                 }
@@ -1007,7 +1050,7 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
         stack: HomeStore.Stack?,
         provider: AppWidgetProviderInfo,
         replacement: Int = 0,
-        page: Int = stack?.page ?: 0,
+        page: Int = stack?.page ?: 0
     ) {
         if (store.pending() != -1) return
         if (stack == null) {
@@ -1028,7 +1071,7 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
             id,
             stack?.key ?: "new:$page",
             replacement,
-            provider.provider.flattenToString(),
+            provider.provider.flattenToString()
         )
         try {
             if (
@@ -1042,9 +1085,9 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
                         .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, provider.provider)
                         .putExtra(
                             AppWidgetManager.EXTRA_APPWIDGET_PROVIDER_PROFILE,
-                            provider.profile,
+                            provider.profile
                         ),
-                    BIND,
+                    BIND
                 )
             }
         } catch (e: Exception) {
@@ -1072,7 +1115,7 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
                     id,
                     0,
                     CONFIGURE,
-                    options.toBundle(),
+                    options.toBundle()
                 )
             } catch (e: Exception) {
                 cancelPending()
@@ -1106,8 +1149,11 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
                 ?: if (page != null && info != null) {
                     val (width, height) = WidgetSizing.preferred(activity, info)
                     store.standalone(page, width, height)?.also { store.stacks.add(it) }
-                } else if (replacement < -1) store.stacks.firstOrNull { replacement in it.ids }
-                else store.find(key)
+                } else if (replacement < -1) {
+                    store.stacks.firstOrNull { replacement in it.ids }
+                } else {
+                    store.find(key)
+                }
         if (stack == null || info == null) {
             cancelPending()
             return
@@ -1131,12 +1177,11 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
         render()
     }
 
-    private fun newPage(key: String?): Int? =
-        when (key) {
-            "new:0" -> 0
-            "new:1" -> 1
-            else -> null
-        }
+    private fun newPage(key: String?): Int? = when (key) {
+        "new:0" -> 0
+        "new:1" -> 1
+        else -> null
+    }
 
     private fun resumePending() {
         val id = store.pending()

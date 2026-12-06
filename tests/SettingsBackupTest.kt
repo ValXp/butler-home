@@ -17,8 +17,10 @@ fun main() {
         """[{"key":"pin","page":1,"x":2,"y":4,"w":1,"h":1,"component":"example.app/.Third"}]"""
     layout["stacks"] =
         """[
-      {"key":"auto","page":0,"x":1,"y":18,"w":3,"h":2,"name":"Météo ☁","autoSize":true,"height":333,"selected":1,"ids":[41,42]},
-      {"key":"manual","page":1,"x":0,"y":0,"w":4,"h":3,"name":"Bills","autoSize":false,"height":409,"selected":0,"ids":[]}
+      {"key":"auto","page":0,"x":1,"y":18,"w":3,"h":2,"name":"Météo ☁",
+       "autoSize":true,"height":333,"selected":1,"ids":[41,42]},
+      {"key":"manual","page":1,"x":0,"y":0,"w":4,"h":3,"name":"Bills",
+       "autoSize":false,"height":409,"selected":0,"ids":[]}
     ]"""
     layout["schema"] = 3
     layout["pendingId"] = 99
@@ -34,7 +36,7 @@ fun main() {
                 "source" to "content://images/document/a",
                 "changedAt" to 1744000000000L,
                 "nextAt" to 1744001800000L,
-                "file" to "local-cache.png",
+                "file" to "local-cache.png"
             )
         )
     disk.values("weather_location")["asked"] = true
@@ -48,7 +50,8 @@ fun main() {
     val legacy = JSONObject(original).put("version", 1)
     val legacyGlass = JSONObject().put("frost", 12).put("curvature", 78)
     legacy.put("glass", legacyGlass)
-    fun importedTint() = SettingsBackup.decode(legacy.toString(), settings.installId(), ids)[GlassAppearance.KEY]
+    fun importedTint() =
+        SettingsBackup.decode(legacy.toString(), settings.installId(), ids)[GlassAppearance.KEY]
     check(importedTint() == 12)
     legacyGlass.put("tintStrength", 86)
     check(importedTint() == 86)
@@ -58,24 +61,40 @@ fun main() {
         check(runCatching { restore(invalid.toString()) }.isFailure)
     }
     val folderKey = "folder:test"
-    legacy.put("version", 2).put("folders", JSONArray().put(JSONObject().put("id", folderKey)
-        .put("name", "Travel").put("members", legacy.getJSONArray("dock"))))
+    legacy.put("version", 2).put(
+        "folders",
+        JSONArray().put(
+            JSONObject().put("id", folderKey)
+                .put("name", "Travel").put("members", legacy.getJSONArray("dock"))
+        )
+    )
     legacy.put("dock", JSONArray().put(folderKey))
     val v2 = SettingsBackup.decode(legacy.toString(), settings.installId(), ids)
-    check(v2[GlassAppearance.KEY] == 86 && JSONArray(v2["folders"] as String).getJSONObject(0).getString("name") == "Travel")
+    check(
+        v2[GlassAppearance.KEY] == 86 &&
+            JSONArray(v2["folders"] as String).getJSONObject(0).getString("name") == "Travel"
+    )
     for (level in listOf(0, 45, 100)) {
         val tuning = GlassAppearance.tuning(level)
         check(tuning[GlassControl.FROST] in 14..82)
-        if (level > 0) check(tuning[GlassControl.TINT] > GlassAppearance.tuning(0)[GlassControl.TINT])
+        if (level >
+            0
+        ) {
+            check(tuning[GlassControl.TINT] > GlassAppearance.tuning(0)[GlassControl.TINT])
+        }
     }
     val file = File.createTempFile("home-settings", ".json").also { it.deleteOnExit() }
     SettingsBackup.write(file.outputStream(), original)
     val expected = settings.snapshot() - setOf("pendingId", "file")
     check("local-cache" !in original && "pendingId" !in original)
-    for (name in
-        listOf("layout", "appearance", "drawer", "weather_location", "wallpaper_rotation")) disk
-        .values(name)
-        .clear()
+    for (
+    name in
+    listOf("layout", "appearance", "drawer", "weather_location", "wallpaper_rotation")
+    ) {
+        disk
+            .values(name)
+            .clear()
+    }
     check(export() != original)
     restore(SettingsBackup.read(file.inputStream()))
     check(file.delete())
@@ -94,7 +113,9 @@ fun main() {
             ) {
                 key
             }
-        } else check(restored[key] == value) { key }
+        } else {
+            check(restored[key] == value) { key }
+        }
     }
     check(export() == original)
 
@@ -128,7 +149,7 @@ fun main() {
             original.replace("\"id\": 42", "\"id\": 41"),
             original.replace("\"tintLevel\": 74", "\"tintLevel\": 101"),
             original + "junk",
-            "{}",
+            "{}"
         )
     for (bad in invalid) {
         check(runCatching { restore(bad) }.isFailure)
@@ -172,7 +193,8 @@ fun main() {
         settings.snapshot()["dock"] == "[]" && settings.snapshot()["hidden"] == emptySet<String>()
     )
     println(
-        "Passed full settings round trip, replacement, invalid backups, failed write, and portable widget slots."
+        "Passed full settings round trip, replacement, invalid backups, failed write, and " +
+            "portable widget slots."
     )
 }
 
@@ -187,8 +209,12 @@ private class MemoryFiles {
         val values = values(name)
         when (method) {
             "getAll" -> values.toMap()
+
             "getInt",
-            "getString" -> values[args[0]] ?: args[1]
+            "getString" -> {
+                values[args[0]] ?: args[1]
+            }
+
             "edit" -> {
                 var clear = false
                 val writes = mutableMapOf<String, Any>()
@@ -198,12 +224,14 @@ private class MemoryFiles {
                             clear = true
                             editor
                         }
+
                         "apply",
                         "commit" -> {
                             if (clear) values.clear()
                             values.putAll(writes)
                             name != failFile
                         }
+
                         else -> {
                             require(action.startsWith("put"))
                             writes[valuesIn[0] as String] = valuesIn[1]!!
@@ -212,14 +240,14 @@ private class MemoryFiles {
                     }
                 }
             }
+
             else -> error(method)
         }
     }
 
     private inline fun <reified T> proxy(
         crossinline invoke: (Any, String, Array<out Any?>) -> Any?
-    ): T =
-        Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { p, m, args ->
-            invoke(p, m.name, args ?: emptyArray())
-        } as T
+    ): T = Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { p, m, args ->
+        invoke(p, m.name, args ?: emptyArray())
+    } as T
 }

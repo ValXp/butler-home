@@ -47,6 +47,7 @@ import android.text.PrecomputedText
 import android.text.TextUtils
 import android.text.TextWatcher
 import android.util.Log
+import android.view.DragEvent
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -81,7 +82,6 @@ import java.io.FileDescriptor
 import java.io.PrintWriter
 import java.text.Collator
 import java.util.Arrays
-import android.view.DragEvent
 import java.util.Locale
 import java.util.Stack
 import java.util.WeakHashMap
@@ -117,6 +117,7 @@ internal class HomeActivity : Activity() {
     private var widgetPageEntry: WidgetPageEntry? = null
     lateinit var homeGrid: GridSurface
     lateinit var widgetGrid: GridSurface
+
     @JvmField var editing: Boolean = false
     private var weatherLocation: WidgetWeatherLocation? = null
     private var resumed = false
@@ -238,7 +239,6 @@ internal class HomeActivity : Activity() {
             }
         }
 
-
     private val catalogChanged = Runnable {
         catalogSignature = ""
         reload()
@@ -342,23 +342,29 @@ internal class HomeActivity : Activity() {
         root.addView(editBar, bar)
         widgetEditBar = Style.row(this)
         val add = Style.button(this, "+ Widget", "Add widget", glass.surface(24)) { newWidget() }
-        val done = Style.button(this, "Done", "Done editing", glass.surface(24)) { setEditing(false) }
+        val done = Style.button(this, "Done", "Done editing", glass.surface(24)) {
+            setEditing(false)
+        }
         add.textSize = 16f
         done.textSize = 16f
-        widgetEditBar.addView(add, LinearLayout.LayoutParams(Style.dp(this, 100f), Style.dp(this, 44f)))
+        widgetEditBar.addView(
+            add,
+            LinearLayout.LayoutParams(Style.dp(this, 100f), Style.dp(this, 44f))
+        )
         widgetEditBar.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        widgetEditBar.addView(done, LinearLayout.LayoutParams(Style.dp(this, 72f), Style.dp(this, 44f)))
+        widgetEditBar.addView(
+            done,
+            LinearLayout.LayoutParams(Style.dp(this, 72f), Style.dp(this, 44f))
+        )
         root.addView(widgetEditBar, FrameLayout.LayoutParams(bar))
     }
 
     private fun createDock() {
         val scroll =
             object : HorizontalScrollView(this) {
-                override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-                    return glassDock != null &&
-                        glassDock!!.interactive() &&
-                        super.dispatchTouchEvent(event)
-                }
+                override fun dispatchTouchEvent(event: MotionEvent): Boolean = glassDock != null &&
+                    glassDock!!.interactive() &&
+                    super.dispatchTouchEvent(event)
             }
         dockLayer.setOnDragListener { _, event -> handleDockDrag(event, event.x - dockScroll.left) }
         dockScroll = scroll
@@ -382,15 +388,16 @@ internal class HomeActivity : Activity() {
         // Includes nested native widget/ListView flings after the finger lifts.
         root.viewTreeObserver.addOnScrollChangedListener { highRefresh!!.motion(350) }
         pages.addOnLayoutChangeListener {
-            v: View?,
-            left: Int,
-            top: Int,
-            right: Int,
-            bottom: Int,
-            oldLeft: Int,
-            oldTop: Int,
-            oldRight: Int,
-            oldBottom: Int ->
+                v: View?,
+                left: Int,
+                top: Int,
+                right: Int,
+                bottom: Int,
+                oldLeft: Int,
+                oldTop: Int,
+                oldRight: Int,
+                oldBottom: Int
+            ->
             if (right - left != oldRight - oldLeft) positionDock()
         }
     }
@@ -399,8 +406,8 @@ internal class HomeActivity : Activity() {
         val retained = lastNonConfigurationInstance as RetainedHome?
         if (
             retained != null &&
-                retained.artworkEpoch == HomeArtworkCache.epoch() &&
-                retained.configuration == resources.configuration
+            retained.artworkEpoch == HomeArtworkCache.epoch() &&
+            retained.configuration == resources.configuration
         ) {
             apps.addAll(retained.apps)
             appText.putAll(retained.text)
@@ -500,7 +507,7 @@ internal class HomeActivity : Activity() {
                         .setComponent(
                             ComponentName(
                                 CompanionConfig.PACKAGE,
-                                CompanionConfig.PACKAGE + ".LauncherActionReceiver",
+                                CompanionConfig.PACKAGE + ".LauncherActionReceiver"
                             )
                         )
                         .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
@@ -526,9 +533,11 @@ internal class HomeActivity : Activity() {
                     )
                 if (
                     info != null &&
-                        ((CompanionConfig.PACKAGE + ".EnergyWidget") == info.provider.className ||
+                    (
+                        (CompanionConfig.PACKAGE + ".EnergyWidget") == info.provider.className ||
                             (CompanionConfig.PACKAGE + ".EnergyWideWidget") ==
-                                info.provider.className)
+                            info.provider.className
+                        )
                 ) {
                     visible = true
                     break
@@ -577,14 +586,14 @@ internal class HomeActivity : Activity() {
         addLetterBadge(frame)
         search.addTextChangedListener(
             object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence, a: Int, c: Int, n: Int) {}
+                override fun beforeTextChanged(s: CharSequence, a: Int, c: Int, n: Int) = Unit
 
                 override fun onTextChanged(s: CharSequence, a: Int, b: Int, c: Int) {
                     drawerStateToRestore = null
                     filter()
                 }
 
-                override fun afterTextChanged(e: Editable) {}
+                override fun afterTextChanged(e: Editable) = Unit
             }
         )
         body.isFocusableInTouchMode = true
@@ -621,21 +630,14 @@ internal class HomeActivity : Activity() {
         body.addView(list, rowsAt)
         adapter =
             object : BaseAdapter() {
-                override fun getCount(): Int {
-                    return filtered.size
-                }
+                override fun getCount(): Int = filtered.size
 
-                override fun getItem(p: Int): Any {
-                    return filtered[p]
-                }
+                override fun getItem(p: Int): Any = filtered[p]
 
-                override fun getItemId(p: Int): Long {
-                    return p.toLong()
-                }
+                override fun getItemId(p: Int): Long = p.toLong()
 
-                override fun getView(p: Int, old: View?, parent: ViewGroup): View {
-                    return drawerRow(p, true, old)
-                }
+                override fun getView(p: Int, old: View?, parent: ViewGroup): View =
+                    drawerRow(p, true, old)
             }
         list.adapter = adapter
         list.onItemClickListener = OnItemClickListener { _, _, pos, _ -> launch(filtered[pos]) }
@@ -653,7 +655,7 @@ internal class HomeActivity : Activity() {
                 { slot: Int, coordinate: Float, localY: Float, tap: Boolean ->
                     this.scrubLetter(slot, coordinate, localY, tap)
                 },
-                { main.postDelayed(hideLetter, 350) },
+                { main.postDelayed(hideLetter, 350) }
             )
         rail.cancel = Runnable {
             ++letterJumpGeneration
@@ -664,7 +666,7 @@ internal class HomeActivity : Activity() {
                 letterListDownY = event.y
             } else if (
                 event.actionMasked == MotionEvent.ACTION_MOVE &&
-                    abs(event.y - letterListDownY) > ViewConfiguration.get(this).scaledTouchSlop
+                abs(event.y - letterListDownY) > ViewConfiguration.get(this).scaledTouchSlop
             ) {
                 clearLetterSpacing()
             }
@@ -687,7 +689,7 @@ internal class HomeActivity : Activity() {
         bubble.visibility = View.INVISIBLE
         root.addView(
             letterBubble,
-            FrameLayout.LayoutParams(badge, badge, Gravity.TOP or Gravity.LEFT),
+            FrameLayout.LayoutParams(badge, badge, Gravity.TOP or Gravity.LEFT)
         )
         val paneLocation = IntArray(2)
         val rootLocation = IntArray(2)
@@ -702,16 +704,18 @@ internal class HomeActivity : Activity() {
             val y = rail.top + letterTouchY - badge * .5f
             bubble.x =
                 max(
-                        0.0,
-                        (paneLocation[0] - rootLocation[0] - Style.dp(this, 8f) - badge).toDouble(),
-                    )
+                    0.0,
+                    (paneLocation[0] - rootLocation[0] - Style.dp(this, 8f) - badge).toDouble()
+                )
                     .toFloat()
             bubble.y =
-                (paneLocation[1] - rootLocation[1] +
+                (
+                    paneLocation[1] - rootLocation[1] +
                         max(
                             rail.top.toDouble(),
-                            min((rail.bottom - badge).toDouble(), y.toDouble()),
-                        ))
+                            min((rail.bottom - badge).toDouble(), y.toDouble())
+                        )
+                    )
                     .toFloat()
             true
         }
@@ -731,9 +735,9 @@ internal class HomeActivity : Activity() {
             super.onMeasure(width, height)
             if (
                 rowGeneration == letterMeasureGeneration &&
-                    rowPosition >= 0 &&
-                    rowPosition < rowHeights.size &&
-                    measuredWidth == letterRowsWidth
+                rowPosition >= 0 &&
+                rowPosition < rowHeights.size &&
+                measuredWidth == letterRowsWidth
             ) {
                 rowHeights[rowPosition] = measuredHeight
             }
@@ -747,7 +751,7 @@ internal class HomeActivity : Activity() {
             image = ImageView(this@HomeActivity)
             addView(
                 image,
-                LayoutParams(Style.dp(this@HomeActivity, 30f), Style.dp(this@HomeActivity, 30f)),
+                LayoutParams(Style.dp(this@HomeActivity, 30f), Style.dp(this@HomeActivity, 30f))
             )
             label = Style.text(this@HomeActivity, "", 15, Style.INK)
             label.setShadowLayer(3f, 0f, 1f, -0x1000000)
@@ -833,7 +837,7 @@ internal class HomeActivity : Activity() {
         val row = drawerRow(position, false, measureRow!!)
         row.measure(
             MeasureSpec.makeMeasureSpec(letterRowsWidth, MeasureSpec.EXACTLY),
-            MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+            MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         )
         return row.measuredHeight.also { rowHeights[position] = it }
     }
@@ -865,7 +869,7 @@ internal class HomeActivity : Activity() {
                     row,
                     -min((height - 1).toDouble(), Math.round(progress * height).toDouble()).toInt(),
                     height,
-                    false,
+                    false
                 )
                 if (rowHeights[row] == 0) {
                     refineGeneration = letterJumpGeneration
@@ -885,9 +889,7 @@ internal class HomeActivity : Activity() {
         return active
     }
 
-    private fun minimumRowHeight(): Int {
-        return Style.dp(this, 30f) + 2 * Style.dp(this, 5f)
-    }
+    private fun minimumRowHeight(): Int = Style.dp(this, 30f) + 2 * Style.dp(this, 5f)
 
     private fun positionRailRow(row: Int, y: Int, height: Int, tap: Boolean) {
         val minimum = minimumRowHeight()
@@ -902,9 +904,9 @@ internal class HomeActivity : Activity() {
         val padBottom =
             if (tap) {
                 max(
-                        Style.dp(this, 8f).toDouble(),
-                        (list.height - y - height - (filtered.size - 1 - row) * minimum).toDouble(),
-                    )
+                    Style.dp(this, 8f).toDouble(),
+                    (list.height - y - height - (filtered.size - 1 - row) * minimum).toDouble()
+                )
                     .toInt()
             } else {
                 max(0.0, (list.height - minimum).toDouble()).toInt()
@@ -924,14 +926,12 @@ internal class HomeActivity : Activity() {
         if (current.top != top) positionRailRow(refineRow, top, height, false)
     }
 
-    private fun cachedHeight(row: Int, minimum: Int): Int {
-        return if (rowHeights[row] > 0) rowHeights[row] else minimum
-    }
+    private fun cachedHeight(row: Int, minimum: Int): Int =
+        if (rowHeights[row] > 0) rowHeights[row] else minimum
 
-    private fun alignedTop(height: Int, finger: Float): Float {
-        return max(0.0, min((list.height - height).toDouble(), (finger - height * .5f).toDouble()))
+    private fun alignedTop(height: Int, finger: Float): Float =
+        max(0.0, min((list.height - height).toDouble(), (finger - height * .5f).toDouble()))
             .toFloat()
-    }
 
     private fun text(a: LauncherActivityInfo): AppText {
         val key = id(a)
@@ -943,17 +943,12 @@ internal class HomeActivity : Activity() {
         return value
     }
 
-    fun label(a: LauncherActivityInfo): String {
-        return text(a).label
-    }
+    fun label(a: LauncherActivityInfo): String = text(a).label
 
-    private fun initial(a: LauncherActivityInfo): String {
-        return text(a).initial
-    }
+    private fun initial(a: LauncherActivityInfo): String = text(a).initial
 
-    private fun hiddenApps(): Set<String?> {
-        return HomeSettings.preferences(this, "drawer").getStringSet("hidden", emptySet()).orEmpty()
-    }
+    private fun hiddenApps(): Set<String?> =
+        HomeSettings.preferences(this, "drawer").getStringSet("hidden", emptySet()).orEmpty()
 
     private fun hiddenAppsDialog() {
         val chosen: MutableSet<String?> = HashSet(hiddenApps())
@@ -980,17 +975,11 @@ internal class HomeActivity : Activity() {
         val choices = ListView(this)
         choices.adapter =
             object : BaseAdapter() {
-                override fun getCount(): Int {
-                    return entries.size
-                }
+                override fun getCount(): Int = entries.size
 
-                override fun getItem(i: Int): Any {
-                    return entries[i]
-                }
+                override fun getItem(i: Int): Any = entries[i]
 
-                override fun getItemId(i: Int): Long {
-                    return i.toLong()
-                }
+                override fun getItemId(i: Int): Long = i.toLong()
 
                 override fun getView(i: Int, recycled: View?, parent: ViewGroup): View {
                     val app = entries[i]
@@ -1003,8 +992,8 @@ internal class HomeActivity : Activity() {
                         image,
                         LinearLayout.LayoutParams(
                             Style.dp(this@HomeActivity, 36f),
-                            Style.dp(this@HomeActivity, 36f),
-                        ),
+                            Style.dp(this@HomeActivity, 36f)
+                        )
                     )
                     val check = CheckBox(this@HomeActivity)
                     check.text = label(app)
@@ -1126,7 +1115,7 @@ internal class HomeActivity : Activity() {
                                         Intent(Intent.ACTION_MAIN)
                                             .addCategory(Intent.CATEGORY_LAUNCHER)
                                             .setComponent(component),
-                                        Process.myUserHandle(),
+                                        Process.myUserHandle()
                                     )
                             } catch (unavailable: RuntimeException) {
                                 continue
@@ -1137,7 +1126,7 @@ internal class HomeActivity : Activity() {
                                     this,
                                     loadIcon(saved).newDrawable(resources).mutate(),
                                     rasterDp.getOrDefault(key, IconArtwork.DRAWER_DP),
-                                    true,
+                                    true
                                 )
                             earlyArtwork[key] = artwork
                             val one = HashMap<String?, ConstantState?>()
@@ -1205,7 +1194,7 @@ internal class HomeActivity : Activity() {
                                 this,
                                 packageManager.defaultActivityIcon,
                                 IconArtwork.DRAWER_DP,
-                                true,
+                                true
                             )!!
                     var firstRows = 0
                     for (app in fresh) {
@@ -1247,7 +1236,7 @@ internal class HomeActivity : Activity() {
                                             this,
                                             loadIcon(app).newDrawable(resources).mutate(),
                                             rasterDp.getOrDefault(key, IconArtwork.DRAWER_DP),
-                                            priority.contains(key),
+                                            priority.contains(key)
                                         )
                                 }
                                 batch[key] = artwork
@@ -1268,7 +1257,7 @@ internal class HomeActivity : Activity() {
                                     artworkConfiguration,
                                     next,
                                     labels,
-                                    allReady,
+                                    allReady
                                 )
                         } finally {
                             Process.setThreadPriority(previousPriority)
@@ -1340,7 +1329,7 @@ internal class HomeActivity : Activity() {
     private fun publishIcons(
         ticket: Int,
         ready: HashMap<String?, ConstantState?>,
-        readyText: HashMap<String?, AppText>,
+        readyText: HashMap<String?, AppText>
     ) {
         runOnUiThread {
             if (isDestroyed || ticket != generation) return@runOnUiThread
@@ -1364,11 +1353,10 @@ internal class HomeActivity : Activity() {
         }
     }
 
-    private fun id(a: LauncherActivityInfo): String {
-        return componentIds.computeIfAbsent(a.componentName) { obj: ComponentName ->
+    private fun id(a: LauncherActivityInfo): String =
+        componentIds.computeIfAbsent(a.componentName) { obj: ComponentName ->
             obj.flattenToString()
         }
-    }
 
     fun app(key: String?): LauncherActivityInfo? {
         for (a in apps) {
@@ -1381,7 +1369,7 @@ internal class HomeActivity : Activity() {
                 Intent(Intent.ACTION_MAIN)
                     .addCategory(Intent.CATEGORY_LAUNCHER)
                     .setComponent(component),
-                Process.myUserHandle(),
+                Process.myUserHandle()
             )
         } catch (unavailable: RuntimeException) {
             null
@@ -1444,7 +1432,7 @@ internal class HomeActivity : Activity() {
                             this,
                             loadIcon(app).newDrawable(resources).mutate(),
                             IconArtwork.DOCK_DP,
-                            true,
+                            true
                         )
                 }
             } catch (unavailable: RuntimeException) {
@@ -1457,9 +1445,9 @@ internal class HomeActivity : Activity() {
                 if (dockRasterQueued[key] == ticket) dockRasterQueued.remove(key)
                 if (
                     result != null &&
-                        !isDestroyed &&
-                        ticket == generation &&
-                        store.dock.contains(key)
+                    !isDestroyed &&
+                    ticket == generation &&
+                    store.dock.contains(key)
                 ) {
                     val batch = HashMap<String?, ConstantState?>()
                     batch[key] = result
@@ -1494,15 +1482,43 @@ internal class HomeActivity : Activity() {
         val image = ImageView(this)
         image.setImageDrawable(if (app == null) defaultIcon() else icon(app))
         if (app != null) appImages[image] = id(app)
-        center.addView(if (folder == null) image else folderImage(folder), LinearLayout.LayoutParams(Style.dp(this, 27f), Style.dp(this, 27f)))
-        val label = Style.text(this, folder?.name ?: if (app == null) "Unavailable" else label(app), 12, Style.INK)
+        center.addView(
+            if (folder ==
+                null
+            ) {
+                image
+            } else {
+                folderImage(folder)
+            },
+            LinearLayout.LayoutParams(Style.dp(this, 27f), Style.dp(this, 27f))
+        )
+        val label = Style.text(
+            this,
+            folder?.name ?: if (app ==
+                null
+            ) {
+                "Unavailable"
+            } else {
+                label(app)
+            },
+            12,
+            Style.INK
+        )
         label.setShadowLayer(4f, 0f, 1f, -0x1000000)
         label.gravity = Gravity.CENTER
         label.maxLines = 2
         center.addView(label, LinearLayout.LayoutParams(-1, -2))
         tile.addView(center, FrameLayout.LayoutParams(-1, -1))
         tile.contentDescription = folder?.name ?: if (app == null) "Unavailable app" else label(app)
-        tile.setOnClickListener { v: View? -> if (folder != null) openFolder(item.component, tile, center.getChildAt(0)) else if (!editing) launch(app) }
+        tile.setOnClickListener { v: View? ->
+            if (folder !=
+                null
+            ) {
+                openFolder(item.component, tile, center.getChildAt(0))
+            } else if (!editing) {
+                launch(app)
+            }
+        }
         tile.setOnLongClickListener { v: View ->
             beginMove(v, item)
             true
@@ -1520,7 +1536,7 @@ internal class HomeActivity : Activity() {
                 FrameLayout.LayoutParams(
                     Style.dp(this, 32f),
                     Style.dp(this, 32f),
-                    Gravity.TOP or Gravity.LEFT,
+                    Gravity.TOP or Gravity.LEFT
                 )
             tile.addView(remove, at)
         }
@@ -1533,7 +1549,7 @@ internal class HomeActivity : Activity() {
                 ClipData.newPlainText("App", item.component),
                 DragShadowBuilder(source),
                 item,
-                0,
+                0
             )
         ) {
             return true
@@ -1560,7 +1576,7 @@ internal class HomeActivity : Activity() {
                 ClipData.newPlainText("Move", item.key),
                 DragShadowBuilder(v),
                 DragItem(null, item, widgetId),
-                0,
+                0
             )
         if (!drag || !wasEditing) main.postDelayed({ this.renderLayout() }, 80)
     }
@@ -1575,9 +1591,16 @@ internal class HomeActivity : Activity() {
         folder.members.take(4).forEachIndexed { i, key ->
             val image = ImageView(this)
             image.setImageDrawable(app(key)?.let { icon(it) } ?: defaultIcon())
-            grid.addView(image, android.widget.GridLayout.LayoutParams(
-                android.widget.GridLayout.spec(i / 2, 1f), android.widget.GridLayout.spec(i % 2, 1f)
-            ).apply { width = 0; height = 0 })
+            grid.addView(
+                image,
+                android.widget.GridLayout.LayoutParams(
+                    android.widget.GridLayout.spec(i / 2, 1f),
+                    android.widget.GridLayout.spec(i % 2, 1f)
+                ).apply {
+                    width = 0
+                    height = 0
+                }
+            )
         }
         return grid
     }
@@ -1592,7 +1615,11 @@ internal class HomeActivity : Activity() {
         val behind = listOf(pages, editBar, widgetEditBar)
         if (Build.VERSION.SDK_INT >= 31) {
             val radius = Style.dp(this, 4f).toFloat()
-            val blur = android.graphics.RenderEffect.createBlurEffect(radius, radius, android.graphics.Shader.TileMode.CLAMP)
+            val blur = android.graphics.RenderEffect.createBlurEffect(
+                radius,
+                radius,
+                android.graphics.Shader.TileMode.CLAMP
+            )
             behind.forEach { it.setRenderEffect(blur) }
         }
         tile.alpha = 0f
@@ -1635,7 +1662,10 @@ internal class HomeActivity : Activity() {
                     key !in store.folders
                 if (groupTarget) {
                     cancelDockPreview()
-                    for (i in 0 until dock.childCount) dock.getChildAt(i).alpha = if (i == slot) .6f else 1f
+                    for (i in 0 until dock.childCount) {
+                        dock.getChildAt(i).alpha =
+                            if (i == slot) .6f else 1f
+                    }
                     if (event.action == DragEvent.ACTION_DROP) {
                         val grouped = store.group(item, checkNotNull(under), null)
                         dockPreview = null
@@ -1644,7 +1674,9 @@ internal class HomeActivity : Activity() {
                     }
                     return true
                 }
-                for (i in 0 until dock.childCount) dock.getChildAt(i).alpha = 1f
+                for (i in 0 until dock.childCount) {
+                    dock.getChildAt(i).alpha = 1f
+                }
                 val insertion = (slot + if (fraction > .5f) 1 else 0).coerceIn(0, shown.size)
                 val before = shown.drop(insertion).firstOrNull { it != key }
                 val order = store.dock.toMutableList()
@@ -1667,8 +1699,11 @@ internal class HomeActivity : Activity() {
                     main.postDelayed(previewDockOrder, 140)
                 }
             }
+
             DragEvent.ACTION_DRAG_EXITED, DragEvent.ACTION_DRAG_ENDED -> {
-                for (i in 0 until dock.childCount) dock.getChildAt(i).alpha = 1f
+                for (i in 0 until dock.childCount) {
+                    dock.getChildAt(i).alpha = 1f
+                }
                 if (dockPreview != null) {
                     dockPreview = null
                     renderDock()
@@ -1708,11 +1743,28 @@ internal class HomeActivity : Activity() {
                 ensureDockArtwork(app)
                 appImages[image] = key
             }
-            item.addView(if (folder == null) image else folderImage(folder), FrameLayout.LayoutParams(dockIconSize, dockIconSize, Gravity.CENTER))
+            item.addView(
+                if (folder ==
+                    null
+                ) {
+                    image
+                } else {
+                    folderImage(folder)
+                },
+                FrameLayout.LayoutParams(dockIconSize, dockIconSize, Gravity.CENTER)
+            )
             item.tag = key
             item.contentDescription = "Open $name"
             dock.addView(item, LinearLayout.LayoutParams(dockSlotWidth, -1))
-            item.setOnClickListener { if (folder != null) openFolder(key, item, item.getChildAt(0)) else if (!editing) launch(app) }
+            item.setOnClickListener {
+                if (folder !=
+                    null
+                ) {
+                    openFolder(key, item, item.getChildAt(0))
+                } else if (!editing) {
+                    launch(app)
+                }
+            }
             item.setOnLongClickListener { beginAppDrag(it, DragItem(key, null, fromDock = true)) }
             if (editing) {
                 val remove = Style.button(this, "−", "Remove $name from dock", Style.badge(this)) {
@@ -1722,7 +1774,14 @@ internal class HomeActivity : Activity() {
                     renderDock()
                 }
                 val size = Style.dp(this, 30f)
-                item.addView(remove, FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.START))
+                item.addView(
+                    remove,
+                    FrameLayout.LayoutParams(
+                        size,
+                        size,
+                        Gravity.TOP or Gravity.START
+                    )
+                )
             }
         }
         dockHasContent = editing || dock.childCount > 0
@@ -1735,10 +1794,10 @@ internal class HomeActivity : Activity() {
         val count = dock.childCount
         val available =
             max(
-                    0.0,
-                    (pages.width - Style.dp(this, (2 * GlassDock.SIDE_MARGIN_DP).toFloat()))
-                        .toDouble(),
-                )
+                0.0,
+                (pages.width - Style.dp(this, (2 * GlassDock.SIDE_MARGIN_DP).toFloat()))
+                    .toDouble()
+            )
                 .toInt()
         val padding = dock.paddingLeft + dock.paddingRight
         var width = if (editing) minOf(available, preferredDockSlotWidth + padding) else 0
@@ -1746,18 +1805,18 @@ internal class HomeActivity : Activity() {
             // Compress spacing before allowing the dock to scroll.
             val minSlot =
                 max(
-                        Style.dp(this, GlassDock.MIN_TAP_TARGET_DP.toFloat()).toDouble(),
-                        (dockIconSize + Style.dp(this, 4f)).toDouble(),
-                    )
+                    Style.dp(this, GlassDock.MIN_TAP_TARGET_DP.toFloat()).toDouble(),
+                    (dockIconSize + Style.dp(this, 4f)).toDouble()
+                )
                     .toInt()
             val slot =
                 min(
-                        preferredDockSlotWidth.toDouble(),
-                        max(
-                            minSlot.toDouble(),
-                            ((available - padding) / count).toDouble(),
-                        ),
+                    preferredDockSlotWidth.toDouble(),
+                    max(
+                        minSlot.toDouble(),
+                        ((available - padding) / count).toDouble()
                     )
+                )
                     .toInt()
             if (slot != dockSlotWidth) {
                 dockSlotWidth = slot
@@ -1784,7 +1843,7 @@ internal class HomeActivity : Activity() {
                 "Dock size",
                 "Export settings",
                 "Import settings",
-                "Weather location",
+                "Weather location"
             )
         if (!weatherLocation!!.needsPermission()) names = names.copyOf(names.size - 1)
         Glass.Builder(this)
@@ -1792,7 +1851,9 @@ internal class HomeActivity : Activity() {
             .setItems(names) { d: DialogInterface?, n: Int ->
                 when (n) {
                     0 -> appearance()
+
                     1 -> requestHome()
+
                     2 -> {
                         try {
                             startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
@@ -1802,10 +1863,15 @@ internal class HomeActivity : Activity() {
                     }
 
                     3 -> rotationSettings()
+
                     4 -> hiddenAppsDialog()
+
                     6 -> SettingsDocuments.open(this, export = true)
+
                     7 -> SettingsDocuments.open(this, export = false)
+
                     8 -> weatherLocation!!.requestFromSettings()
+
                     5 -> chooseDockSize()
                 }
             }
@@ -1822,8 +1888,9 @@ internal class HomeActivity : Activity() {
         Glass.Builder(this)
             .setTitle("Dock size")
             .setSingleChoiceItems(labels, Arrays.binarySearch(DOCK_SIZES, dockSizePercent)) {
-                dialog: DialogInterface,
-                choice: Int ->
+                    dialog: DialogInterface,
+                    choice: Int
+                ->
                 dockSizePercent = DOCK_SIZES[choice]
                 store.prefs.edit().putInt(DOCK_SIZE_PREF, dockSizePercent).apply()
                 renderDock()
@@ -1856,9 +1923,7 @@ internal class HomeActivity : Activity() {
             if (home.wallpaperFade == null) 0 else home.wallpaperFade!!.currentPlayTime
     }
 
-    override fun onRetainNonConfigurationInstance(): Any {
-        return RetainedHome(this)
-    }
+    override fun onRetainNonConfigurationInstance(): Any = RetainedHome(this)
 
     override fun onConfigurationChanged(configuration: Configuration) {
         super.onConfigurationChanged(configuration)
@@ -1920,7 +1985,7 @@ internal class HomeActivity : Activity() {
                 refreshInFlight = false
                 applyRotation(result)
                 if (rotationRequested && wallpaperReady) refreshRotation()
-            },
+            }
         )
     }
 
@@ -1960,7 +2025,7 @@ internal class HomeActivity : Activity() {
     private fun showWallpaper(
         frame: WallpaperRotation.Frame,
         previous: LensImage?,
-        playTime: Long,
+        playTime: Long
     ) {
         currentWallpaper = frame
         wallpaperFrame = frame.generation
@@ -2028,7 +2093,8 @@ internal class HomeActivity : Activity() {
             append(status).append('\n').append(lensStatus)
             append("\n\nImages directly in the folder are used. ")
             append(
-                "Home wallpaper and glass share the same image. Lock-screen wallpaper is not targeted. "
+                "Home wallpaper and glass share the same image. Lock-screen wallpaper is " +
+                    "not targeted. "
             )
             append("Android may delay background changes; home catches up when opened.")
             if (error.isNotEmpty()) append("\n\n").append(error)
@@ -2045,8 +2111,9 @@ internal class HomeActivity : Activity() {
                 .setNegativeButton("Close", null)
         if (rotation.configured()) {
             builder.setNeutralButton(if (rotation.enabled()) "Pause" else "Resume") {
-                d: DialogInterface?,
-                n: Int ->
+                    d: DialogInterface?,
+                    n: Int
+                ->
                 if (rotation.enabled()) {
                     rotation.pause()
                     main.removeCallbacks(rotationTick)
@@ -2066,7 +2133,7 @@ internal class HomeActivity : Activity() {
             Style.dp(this, 24f),
             Style.dp(this, 8f),
             Style.dp(this, 24f),
-            Style.dp(this, 12f),
+            Style.dp(this, 12f)
         )
         val ends = Style.row(this)
         ends.addView(Style.text(this, "Clear", 16, Style.INK), LinearLayout.LayoutParams(0, -2, 1f))
@@ -2084,8 +2151,8 @@ internal class HomeActivity : Activity() {
                     glass.setTintLevel(progress)
                     bar.stateDescription = "$progress%"
                 }
-                override fun onStartTrackingTouch(bar: SeekBar) {}
-                override fun onStopTrackingTouch(bar: SeekBar) {}
+                override fun onStartTrackingTouch(bar: SeekBar) = Unit
+                override fun onStopTrackingTouch(bar: SeekBar) = Unit
             })
         }
         body.addView(slider, LinearLayout.LayoutParams(-1, Style.dp(this, 48f)))
@@ -2149,24 +2216,22 @@ internal class HomeActivity : Activity() {
                 b.top.toFloat(),
                 b.right.toFloat(),
                 (b.top + top).toFloat(),
-                paint,
+                paint
             )
             c.drawRect(
                 b.left.toFloat(),
                 (b.bottom - bottom).toFloat(),
                 b.right.toFloat(),
                 b.bottom.toFloat(),
-                paint,
+                paint
             )
         }
 
-        override fun setAlpha(a: Int) {}
+        override fun setAlpha(a: Int) = Unit
 
-        override fun setColorFilter(f: ColorFilter?) {}
+        override fun setColorFilter(f: ColorFilter?) = Unit
 
-        override fun getOpacity(): Int {
-            return PixelFormat.TRANSLUCENT
-        }
+        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
     }
 
     fun openNotifications() {
@@ -2175,7 +2240,7 @@ internal class HomeActivity : Activity() {
                 .setComponent(
                     ComponentName(
                         CompanionConfig.PACKAGE,
-                        CompanionConfig.PACKAGE + ".LauncherActionReceiver",
+                        CompanionConfig.PACKAGE + ".LauncherActionReceiver"
                     )
                 )
         request.addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
@@ -2202,7 +2267,7 @@ internal class HomeActivity : Activity() {
                 main,
                 RESULT_CANCELED,
                 null,
-                null,
+                null
             )
         } catch (e: SecurityException) {
             Style.toast(this, "The companion notification service is unavailable")
@@ -2235,11 +2300,18 @@ internal class HomeActivity : Activity() {
     }
 
     private fun back() {
-        folderOverlay?.let { if (!it.finishRename()) it.close(); return }
+        folderOverlay?.let {
+            if (!it.finishRename()) it.close()
+            return
+        }
         if (pages.drawerProgress() > 0) {
             hideKeyboard()
             pages.show(1, true)
-        } else if (editing) setEditing(false) else goHome()
+        } else if (editing) {
+            setEditing(false)
+        } else {
+            goHome()
+        }
     }
 
     override fun onBackPressed() {
@@ -2324,9 +2396,9 @@ internal class HomeActivity : Activity() {
     private fun showGlassSetup() {
         if (
             !started ||
-                rotation.configured() ||
-                rotation.prefs.getInt("setupShownVersion", 0) >= 6 ||
-                !hasWindowFocus()
+            rotation.configured() ||
+            rotation.prefs.getInt("setupShownVersion", 0) >= 6 ||
+            !hasWindowFocus()
         ) {
             return
         }
@@ -2334,7 +2406,9 @@ internal class HomeActivity : Activity() {
         Glass.Builder(this)
             .setTitle("Set up glass wallpaper")
             .setMessage(
-                "Choose your wallpaper folder once. Butler will rotate its images every 30 minutes and use the same image for the glass lens. Until setup, the dock uses a translucent material without refraction."
+                "Choose your wallpaper folder once. Butler will rotate its images every 30 " +
+                    "minutes and use the same image for the glass lens. Until setup, the dock " +
+                    "uses a translucent material without refraction."
             )
             .setPositiveButton("Choose folder") { d: DialogInterface?, n: Int ->
                 chooseWallpaperFolder()
@@ -2347,8 +2421,8 @@ internal class HomeActivity : Activity() {
         val diagnosticBegan = SystemClock.elapsedRealtimeNanos()
         if (
             !isChangingConfigurations &&
-                getSystemService(PowerManager::class.java).isInteractive &&
-                !getSystemService(KeyguardManager::class.java).isKeyguardLocked
+            getSystemService(PowerManager::class.java).isInteractive &&
+            !getSystemService(KeyguardManager::class.java).isKeyguardLocked
         ) {
             glassDock!!.leaving()
         }
@@ -2370,11 +2444,11 @@ internal class HomeActivity : Activity() {
         prefix: String,
         fd: FileDescriptor?,
         writer: PrintWriter,
-        args: Array<String>?,
+        args: Array<String>?
     ) {
         if (
             args != null &&
-                Arrays.asList<String>(*args).contains(HomeReturnDiagnostics.DUMP_ARGUMENT)
+            Arrays.asList<String>(*args).contains(HomeReturnDiagnostics.DUMP_ARGUMENT)
         ) {
             returnDiagnostics?.dump(writer)
             return
@@ -2406,7 +2480,7 @@ internal class HomeActivity : Activity() {
                 if (letterSpacing) {
                     drawerState.putIntArray(
                         "letterPadding",
-                        intArrayOf(list.paddingTop, list.paddingBottom),
+                        intArrayOf(list.paddingTop, list.paddingBottom)
                     )
                 }
             }
@@ -2418,7 +2492,7 @@ internal class HomeActivity : Activity() {
     override fun onRequestPermissionsResult(
         request: Int,
         permissions: Array<String>,
-        results: IntArray,
+        results: IntArray
     ) {
         super.onRequestPermissionsResult(request, permissions, results)
         if (request == WidgetWeatherLocation.REQUEST_PERMISSION) {
@@ -2433,8 +2507,12 @@ internal class HomeActivity : Activity() {
         if (q == WallpaperRotation.REQUEST_FOLDER) {
             if (r == RESULT_OK && d != null) {
                 val size = wallpaperSize()
-                rotation.choose(d.data, d.flags, size[0], size[1]) {
-                    result: WallpaperRotation.Result ->
+                rotation.choose(
+                    d.data,
+                    d.flags,
+                    size[0],
+                    size[1]
+                ) { result: WallpaperRotation.Result ->
                     applyRotation(result)
                     if (result.error != null) {
                         Style.toast(this, result.error)

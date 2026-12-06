@@ -22,7 +22,7 @@ class WidgetScrollInstrumentation : Instrumentation() {
         runOnMainSync { failure = runCatching { exercisePage() }.exceptionOrNull() }
         finish(
             if (failure == null) Activity.RESULT_OK else Activity.RESULT_CANCELED,
-            Bundle().apply { putString("result", failure?.stackTraceToString() ?: "Passed") },
+            Bundle().apply { putString("result", failure?.stackTraceToString() ?: "Passed") }
         )
     }
 
@@ -32,7 +32,7 @@ class WidgetScrollInstrumentation : Instrumentation() {
         val home = newActivity(
             HomeActivity::class.java, context, Binder(), context.applicationContext as Application,
             Intent().setComponent(component), context.packageManager.getActivityInfo(component, 0),
-            "Widget scroll test", null, null, null,
+            "Widget scroll test", null, null, null
         ) as HomeActivity
         val store = HomeStore(home)
         home.glass = Glass(home)
@@ -46,8 +46,15 @@ class WidgetScrollInstrumentation : Instrumentation() {
         home.pages = pages
         pages.addView(scroll)
         repeat(2) { pages.addView(FrameLayout(home)) }
-        val stack = HomeStore.Stack().apply { ids.add(-1); autoSize = false }
-        val bottom = HomeStore.Stack().apply { y = 12; ids.add(-2); autoSize = false }
+        val stack = HomeStore.Stack().apply {
+            ids.add(-1)
+            autoSize = false
+        }
+        val bottom = HomeStore.Stack().apply {
+            y = 12
+            ids.add(-2)
+            autoSize = false
+        }
         store.stacks.clear()
         store.icons.clear()
         store.stacks.addAll(listOf(stack, bottom))
@@ -57,8 +64,10 @@ class WidgetScrollInstrumentation : Instrumentation() {
         val height = 800
         grid.viewport(height)
         fun layout() {
-            pages.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+            pages.measure(
+                View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)
+            )
             pages.layout(0, 0, width, height)
         }
         layout()
@@ -80,13 +89,25 @@ class WidgetScrollInstrumentation : Instrumentation() {
                     10 -> MotionEvent.ACTION_UP
                     else -> MotionEvent.ACTION_MOVE
                 }
-                val event = MotionEvent.obtain(down, down + 30L * step, action,
-                    x + dx * step / 10, y + dy * step / 10, 0)
-                try { pages.dispatchTouchEvent(event) } finally { event.recycle() }
+                val event = MotionEvent.obtain(
+                    down,
+                    down + 30L * step,
+                    action,
+                    x + dx * step / 10,
+                    y + dy * step / 10,
+                    0
+                )
+                try {
+                    pages.dispatchTouchEvent(event)
+                } finally {
+                    event.recycle()
+                }
             }
         }
         swipe(0f, -y * .9f)
-        check(scroll.scrollY > 0 && pages.page == 0) { "Drag on a static widget did not scroll its page" }
+        check(scroll.scrollY > 0 && pages.page == 0) {
+            "Drag on a static widget did not scroll its page"
+        }
         scroll.scrollTo(0, grid.height)
         check(grid.getChildAt(1).bottom - scroll.scrollY <= height) { "Last widget is clipped" }
 
@@ -94,18 +115,26 @@ class WidgetScrollInstrumentation : Instrumentation() {
         scroll.fling(0)
         scroll.scrollTo(0, 0)
         touch.removeAllViews()
-        val list = ScrollView(home).apply { addView(View(home).apply { minimumHeight = height * 2 }) }
+        val list = ScrollView(home).apply {
+            addView(View(home).apply { minimumHeight = height * 2 })
+        }
         touch.addView(list)
         layout()
-        check(list.canScrollVertically(1)) { "Provider setup has no overflow: height=${list.height}" }
+        check(list.canScrollVertically(1)) {
+            "Provider setup has no overflow: height=${list.height}"
+        }
         swipe(0f, -y * .9f)
-        check(list.scrollY > 0 && scroll.scrollY == 0) { "Provider offset=${list.scrollY}, page offset=${scroll.scrollY}" }
+        check(list.scrollY > 0 && scroll.scrollY == 0) {
+            "Provider offset=${list.scrollY}, page offset=${scroll.scrollY}"
+        }
         touch.removeAllViews()
         touch.addView(static)
         stack.ids.add(-3)
         layout()
         swipe(0f, -y * .9f)
-        check((viewport.motion != null || stack.selected == 1) && scroll.scrollY == 0) { "Stack lost its swipe" }
+        check((viewport.motion != null || stack.selected == 1) && scroll.scrollY == 0) {
+            "Stack lost its swipe"
+        }
         viewport.motion?.cancel()
         stack.ids.removeAt(1)
         swipe(-width * .48f, 0f)
@@ -117,7 +146,9 @@ class WidgetScrollInstrumentation : Instrumentation() {
         grid.render()
         layout()
         scroll.scrollTo(0, grid.height)
-        check(grid.getChildAt(1).bottom - scroll.scrollY <= height - grid.cellH()) { "No drop space after the last widget" }
+        check(grid.getChildAt(1).bottom - scroll.scrollY <= height - grid.cellH()) {
+            "No drop space after the last widget"
+        }
         val bottomTile = grid.getChildAt(1) as FrameLayout
         check(bottomTile.childCount > 1) { "Edit controls disappeared" }
     }

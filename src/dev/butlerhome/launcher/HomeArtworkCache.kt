@@ -42,15 +42,18 @@ internal object HomeArtworkCache {
 
     class Snapshot {
         @JvmField val configuration: Configuration
+
         @JvmField val signature: String
+
         @JvmField val labels: Map<String, String>
+
         @JvmField val icons: Map<String, Drawable.ConstantState>
 
         constructor(
             configuration: Configuration,
             signature: String,
             labels: Map<String, String>,
-            icons: Map<String, Drawable.ConstantState>,
+            icons: Map<String, Drawable.ConstantState>
         ) {
             this.configuration = Configuration(configuration)
             this.labels = Collections.unmodifiableMap(HashMap(labels))
@@ -86,13 +89,13 @@ internal object HomeArtworkCache {
                 override fun onPackagesAvailable(
                     names: Array<String>,
                     user: UserHandle,
-                    replacing: Boolean,
+                    replacing: Boolean
                 ) = changed()
 
                 override fun onPackagesUnavailable(
                     names: Array<String>,
                     user: UserHandle,
-                    replacing: Boolean,
+                    replacing: Boolean
                 ) = changed()
 
                 override fun onPackagesSuspended(names: Array<String>, user: UserHandle) = changed()
@@ -102,7 +105,7 @@ internal object HomeArtworkCache {
             }
         app.getSystemService(LauncherApps::class.java)!!.registerCallback(
             callback,
-            Handler(Looper.getMainLooper()),
+            Handler(Looper.getMainLooper())
         )
         app.registerComponentCallbacks(
             object : ComponentCallbacks {
@@ -140,10 +143,9 @@ internal object HomeArtworkCache {
     }
 
     @JvmStatic
-    fun get(resources: Resources): Snapshot? =
-        snapshot?.takeIf {
-            (it.configuration.diff(resources.configuration) and RESOURCE_CHANGES) == 0
-        }
+    fun get(resources: Resources): Snapshot? = snapshot?.takeIf {
+        (it.configuration.diff(resources.configuration) and RESOURCE_CHANGES) == 0
+    }
 
     @JvmStatic
     fun publish(expectedEpoch: Long, ready: Snapshot) {
@@ -155,7 +157,7 @@ internal object HomeArtworkCache {
         resources: Resources,
         expectedEpoch: Long,
         key: String,
-        artwork: Drawable.ConstantState,
+        artwork: Drawable.ConstantState
     ) {
         if (expectedEpoch != epoch) return
         val current = get(resources) ?: return

@@ -41,7 +41,7 @@ internal object SettingsDocuments {
                         SettingsBackup.encode(
                             settings.snapshot(),
                             settings.installId(),
-                            boundProviders(home)::get,
+                            boundProviders(home)::get
                         )
                     val output =
                         home.contentResolver.openOutputStream(uri, "wt") ?: throw IOException()
@@ -55,22 +55,29 @@ internal object SettingsDocuments {
                     val bindings = boundProviders(home)
                     val settings = SettingsBackup.decode(document, installation, bindings)
                     home.runOnUiThread {
-                        if (!home.isFinishing && !home.isDestroyed)
+                        if (!home.isFinishing && !home.isDestroyed) {
                             confirm(home) {
                                 val current = boundProviders(home)
                                 val values =
-                                    if (current == bindings) settings
-                                    else SettingsBackup.decode(document, installation, current)
+                                    if (current == bindings) {
+                                        settings
+                                    } else {
+                                        SettingsBackup.decode(document, installation, current)
+                                    }
                                 apply(home, values)
                             }
+                        }
                     }
                 }
             } catch (e: Exception) {
                 message(
                     home,
-                    if (request == EXPORT) "Could not write the settings file."
-                    else
-                        "Could not read a supported Butler Home backup. Your settings are unchanged.",
+                    if (request == EXPORT) {
+                        "Could not write the settings file."
+                    } else {
+                        "Could not read a supported Butler Home backup. Your settings are " +
+                            "unchanged."
+                    }
                 )
             }
         }
@@ -92,7 +99,8 @@ internal object SettingsDocuments {
         Glass.Builder(home)
             .setTitle("Import home settings?")
             .setMessage(
-                "Replace your dock, home layout, hidden apps, glass and wallpaper settings with this backup?"
+                "Replace your dock, home layout, hidden apps, glass and wallpaper settings " +
+                    "with this backup?"
             )
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Import") { _, _ ->
@@ -112,11 +120,15 @@ internal object SettingsDocuments {
         val kept = mutableSetOf<Int>()
         for (i in 0 until stacks.length()) {
             val ids = stacks.getJSONObject(i).getJSONArray("ids")
-            for (j in 0 until ids.length()) kept.add(ids.getInt(j))
+            for (j in 0 until ids.length()) {
+                kept.add(ids.getInt(j))
+            }
         }
         HomeSettings(home).replace(values)
         // Cleanup is best-effort after publication. Never delete bindings during validation.
-        for (id in before - kept) runCatching { host.deleteAppWidgetId(id) }
+        for (id in before - kept) {
+            runCatching { host.deleteAppWidgetId(id) }
+        }
         runCatching { WallpaperRotation.schedule(home) }
         val folder = values["tree"] as String
         val access =

@@ -29,13 +29,9 @@ internal class PendingIcon(context: Context, label: String) : Drawable() {
         paint.textAlign = Paint.Align.CENTER
     }
 
-    override fun getIntrinsicWidth(): Int {
-        return size
-    }
+    override fun getIntrinsicWidth(): Int = size
 
-    override fun getIntrinsicHeight(): Int {
-        return size
-    }
+    override fun getIntrinsicHeight(): Int = size
 
     override fun draw(canvas: Canvas) {
         val bounds = bounds
@@ -45,7 +41,7 @@ internal class PendingIcon(context: Context, label: String) : Drawable() {
                 bounds.exactCenterX() - side / 2,
                 bounds.exactCenterY() - side / 2,
                 bounds.exactCenterX() + side / 2,
-                bounds.exactCenterY() + side / 2,
+                bounds.exactCenterY() + side / 2
             )
         paint.color = -0xcbb6b4
         paint.alpha = alpha
@@ -57,7 +53,7 @@ internal class PendingIcon(context: Context, label: String) : Drawable() {
             initial,
             box.centerX(),
             box.centerY() - (paint.ascent() + paint.descent()) / 2,
-            paint,
+            paint
         )
     }
 
@@ -71,7 +67,5 @@ internal class PendingIcon(context: Context, label: String) : Drawable() {
         invalidateSelf()
     }
 
-    override fun getOpacity(): Int {
-        return PixelFormat.TRANSLUCENT
-    }
+    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 }

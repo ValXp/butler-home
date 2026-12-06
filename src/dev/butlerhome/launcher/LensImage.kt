@@ -5,7 +5,10 @@ import kotlin.math.roundToInt
 
 /** The caller owns the sharp bitmap. Only the downscaled copy is used to prepare the blur. */
 internal class LensImage
-private constructor(@JvmField val sharp: Bitmap, @JvmField val frosted: Bitmap) {
+private constructor(
+    @JvmField val sharp: Bitmap,
+    @JvmField val frosted: Bitmap
+) {
     companion object {
         @JvmStatic
         fun prepare(original: Bitmap, density: Float, screenWidth: Int): LensImage {

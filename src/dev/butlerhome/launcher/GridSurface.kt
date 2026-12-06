@@ -72,7 +72,9 @@ internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGrou
         val y = scroll?.scrollY ?: 0
         val ticket = ++renderGeneration
         // A ViewGroup retains disappearing children until their legacy animation ends.
-        for (index in 0 until childCount) getChildAt(index).clearAnimation()
+        for (index in 0 until childCount) {
+            getChildAt(index).clearAnimation()
+        }
         removeAllViews()
         rows = HomeStore.HOME_ROWS
         // Empty placements retain their cells in both modes, even without a normal tile.
@@ -91,7 +93,8 @@ internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGrou
             }
         }
         if (page == 0 && activity.editing) {
-            val lastRow = activity.store.stacks.filter { it.page == page }.maxOfOrNull { it.y + it.h } ?: 0
+            val lastRow =
+                activity.store.stacks.filter { it.page == page }.maxOfOrNull { it.y + it.h } ?: 0
             rows = maxOf(rows, lastRow + 1)
         }
         requestLayout()
@@ -244,9 +247,8 @@ internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGrou
         }
     }
 
-    private fun horizontalInset(columns: Int): Int {
-        return Style.dp(activity, (if (page == 0 && columns == 4) 12 else 4).toFloat())
-    }
+    private fun horizontalInset(columns: Int): Int =
+        Style.dp(activity, (if (page == 0 && columns == 4) 12 else 4).toFloat())
 
     fun bounds(x: Int, y: Int, w: Int, h: Int): Rect {
         val left = Math.round(x * cellW()) + horizontalInset(w)
@@ -256,33 +258,29 @@ internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGrou
             top,
             (left + max(1.0, (Math.round(gridWidth * w / 4f) - 2 * horizontalInset(w)).toDouble()))
                 .toInt(),
-            (top +
+            (
+                top +
                     max(
                         1.0,
-                        (Math.round(topOf(y + h) - topOf(y)) - Style.dp(activity, 8f)).toDouble(),
-                    ))
-                .toInt(),
+                        (Math.round(topOf(y + h) - topOf(y)) - Style.dp(activity, 8f)).toDouble()
+                    )
+                )
+                .toInt()
         )
     }
 
-    fun bounds(p: Placement): Rect {
-        return bounds(p.x, p.y, p.w, p.h)
-    }
+    fun bounds(p: Placement): Rect = bounds(p.x, p.y, p.w, p.h)
 
-    fun cellW(): Float {
-        return gridWidth / HomeStore.COLS.toFloat()
-    }
+    fun cellW(): Float = gridWidth / HomeStore.COLS.toFloat()
 
-    fun cellH(): Float {
-        return max(
-                1.0,
-                min(
-                    (max(1.0, baseHeight.toDouble()) / HomeStore.HOME_ROWS.toFloat()).toDouble(),
-                    cellW().toDouble(),
-                ),
-            )
-            .toFloat()
-    }
+    fun cellH(): Float = max(
+        1.0,
+        min(
+            (max(1.0, baseHeight.toDouble()) / HomeStore.HOME_ROWS.toFloat()).toDouble(),
+            cellW().toDouble()
+        )
+    )
+        .toFloat()
 
     override fun onMeasure(w: Int, h: Int) {
         val width = MeasureSpec.getSize(w)
@@ -305,7 +303,7 @@ internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGrou
             val at = bounds(p)
             child.measure(
                 MeasureSpec.makeMeasureSpec(at.width(), MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(at.height(), MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(at.height(), MeasureSpec.EXACTLY)
             )
         }
     }
@@ -337,7 +335,16 @@ internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGrou
         val target = (source as? HomeStore.Stack)?.let {
             activity.store.stackAt(page, hoverX, hoverY, it)
         }
-        val free = activity.store.vacant(source.takeIf { drag.widgetId == null }, page, left, hoverY, width, height)
+        val free = activity.store.vacant(
+            source.takeIf {
+                drag.widgetId == null
+            },
+            page,
+            left,
+            hoverY,
+            width,
+            height
+        )
         val rect = target?.let { bounds(it) } ?: bounds(left, hoverY, width, height)
         dropOutline.bounds = rect
         dropOutline.draw(c)
@@ -351,9 +358,17 @@ internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGrou
             (source != null || activity.store.findFree(null, page, 1, 1) != null)
         val valid = target != null || free || canGroup || canSwap
         dropGlyph.color = if (valid) Style.INK else 0xffffb4ab.toInt()
-        val glyph = when { canGroup -> "+"; valid -> "✓"; else -> "×" }
-        c.drawText(glyph, rect.exactCenterX(),
-            rect.exactCenterY() - (dropGlyph.ascent() + dropGlyph.descent()) / 2, dropGlyph)
+        val glyph = when {
+            canGroup -> "+"
+            valid -> "✓"
+            else -> "×"
+        }
+        c.drawText(
+            glyph,
+            rect.exactCenterX(),
+            rect.exactCenterY() - (dropGlyph.ascent() + dropGlyph.descent()) / 2,
+            dropGlyph
+        )
     }
 
     /** Static widgets share vertical drags with the page. Interactive content keeps its gesture. */
@@ -406,8 +421,8 @@ internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGrou
             if (view is WidgetPanel.StackTouch && view.stack.ids.size > 1) return true
             if (
                 view is SeekBar ||
-                    view.canScrollVertically(1) || view.canScrollVertically(-1) ||
-                    view.canScrollHorizontally(1) || view.canScrollHorizontally(-1)
+                view.canScrollVertically(1) || view.canScrollVertically(-1) ||
+                view.canScrollHorizontally(1) || view.canScrollHorizontally(-1)
             ) {
                 return true
             }
@@ -418,8 +433,8 @@ internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGrou
                     val childY = y + view.scrollY - child.y
                     if (
                         child.visibility == VISIBLE &&
-                            childX >= 0 && childX < child.width &&
-                            childY >= 0 && childY < child.height
+                        childX >= 0 && childX < child.width &&
+                        childY >= 0 && childY < child.height
                     ) {
                         return ownsWidgetGesture(child, childX, childY)
                     }
@@ -436,7 +451,9 @@ internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGrou
                     childGesture = !grid.activity.editing &&
                         ownsWidgetGesture(grid, downX - grid.x, downY + scrollY - grid.y)
                 }
+
                 MotionEvent.ACTION_POINTER_DOWN -> childGesture = true
+
                 MotionEvent.ACTION_MOVE -> {
                     val dx = abs(e.x - downX)
                     val dy = abs(e.y - downY)

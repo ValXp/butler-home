@@ -1,8 +1,8 @@
 package dev.butlerhome.launcher
 
 import android.content.Context
-import android.graphics.drawable.Drawable
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
@@ -24,20 +24,18 @@ internal object Style {
     }
 
     @JvmStatic
-    fun text(context: Context, label: String?, size: Int, color: Int) =
-        TextView(context).apply {
-            text = label
-            textSize = size.toFloat()
-            setTextColor(color)
-            legible(this)
-            fontFeatureSettings = "kern"
-        }
+    fun text(context: Context, label: String?, size: Int, color: Int) = TextView(context).apply {
+        text = label
+        textSize = size.toFloat()
+        setTextColor(color)
+        legible(this)
+        fontFeatureSettings = "kern"
+    }
 
     @JvmStatic
-    fun title(context: Context, label: String?, size: Int) =
-        text(context, label, size, INK).apply {
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        }
+    fun title(context: Context, label: String?, size: Int) = text(context, label, size, INK).apply {
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    }
 
     @JvmStatic
     fun col(context: Context) = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -69,7 +67,8 @@ internal object Style {
     }
 
     fun feedback() = android.graphics.drawable.RippleDrawable(
-        android.content.res.ColorStateList.valueOf(0x35ffffff), null,
+        android.content.res.ColorStateList.valueOf(0x35ffffff),
+        null,
         android.graphics.drawable.ColorDrawable(android.graphics.Color.WHITE)
     )
 
@@ -79,16 +78,15 @@ internal object Style {
         glyph: String,
         label: String,
         material: Drawable = feedback(),
-        action: Runnable,
-    ) =
-        text(context, glyph, 22, INK).apply {
-            contentDescription = label
-            gravity = Gravity.CENTER
-            minWidth = dp(context, 48f)
-            minHeight = dp(context, 48f)
-            background = material
-            setOnClickListener { action.run() }
-        }
+        action: Runnable
+    ) = text(context, glyph, 22, INK).apply {
+        contentDescription = label
+        gravity = Gravity.CENTER
+        minWidth = dp(context, 48f)
+        minHeight = dp(context, 48f)
+        background = material
+        setOnClickListener { action.run() }
+    }
 
     @JvmStatic
     fun toast(context: Context, message: String?) =

@@ -77,9 +77,9 @@ internal class HomeRefresh(activity: Activity, vararg movingViews: View) {
             for (mode in display.supportedModes) {
                 if (
                     mode.physicalWidth == current.physicalWidth &&
-                        mode.physicalHeight == current.physicalHeight &&
-                        mode.refreshRate <= 120.5f &&
-                        mode.refreshRate > best
+                    mode.physicalHeight == current.physicalHeight &&
+                    mode.refreshRate <= 120.5f &&
+                    mode.refreshRate > best
                 ) {
                     best = mode.refreshRate
                 }

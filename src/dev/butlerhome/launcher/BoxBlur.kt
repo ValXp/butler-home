@@ -19,7 +19,7 @@ internal object BoxBlur {
         length: Int,
         lineStride: Int,
         pixelStride: Int,
-        radius: Int,
+        radius: Int
     ) {
         val windowSize = 2 * radius + 1
         for (line in 0 until lines) {
@@ -38,9 +38,9 @@ internal object BoxBlur {
             for (position in 0 until length) {
                 output[base + position * pixelStride] =
                     ((alpha / windowSize).toInt() shl 24) or
-                        ((red / windowSize).toInt() shl 16) or
-                        ((green / windowSize).toInt() shl 8) or
-                        (blue / windowSize).toInt()
+                    ((red / windowSize).toInt() shl 16) or
+                    ((green / windowSize).toInt() shl 8) or
+                    (blue / windowSize).toInt()
                 val leaving = input[base + (position - radius).coerceAtLeast(0) * pixelStride]
                 val entering =
                     input[base + (position + radius + 1).coerceAtMost(length - 1) * pixelStride]

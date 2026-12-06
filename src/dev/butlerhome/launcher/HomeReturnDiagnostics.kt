@@ -85,7 +85,7 @@ internal class HomeReturnDiagnostics(private val activity: Activity, began: Long
         val now = SystemClock.elapsedRealtimeNanos()
         if (
             session.events.size < MAX_EVENTS &&
-                (now - session.anchorNs < EVENT_NS || event == "stop")
+            (now - session.anchorNs < EVENT_NS || event == "stop")
         ) {
             session.events.add(Event(event, began, now))
         }
@@ -110,7 +110,11 @@ internal class HomeReturnDiagnostics(private val activity: Activity, began: Long
 
     fun focus(focused: Boolean, began: Long) {
         windowFocused = focused
-        if (focused) current.hadFocus = true else if (paused || userLeaving) leftWindow = true
+        if (focused) {
+            current.hadFocus = true
+        } else if (paused || userLeaving) {
+            leftWindow = true
+        }
         leave(if (focused) "focus_gained" else "focus_lost", began)
     }
 
@@ -129,7 +133,7 @@ internal class HomeReturnDiagnostics(private val activity: Activity, began: Long
         if (session.closed) return false
         if (
             SystemClock.elapsedRealtimeNanos() - session.anchorNs > CAPTURE_NS ||
-                session.draws >= MAX_DRAWS
+            session.draws >= MAX_DRAWS
         ) {
             session.closed = true
             detachMetrics()
@@ -195,9 +199,9 @@ internal class HomeReturnDiagnostics(private val activity: Activity, began: Long
         // Reject unavailable/stale OEM values rather than inventing a presented time.
         if (
             intended < session.uptimeNs - 50000000L ||
-                intended > now + 50000000L ||
-                total < 0 ||
-                total > 10000000000L
+            intended > now + 50000000L ||
+            total < 0 ||
+            total > 10000000000L
         ) {
             session.invalidMetrics++
             return
@@ -208,28 +212,28 @@ internal class HomeReturnDiagnostics(private val activity: Activity, began: Long
         session.maxTotalNs = max(session.maxTotalNs.toDouble(), total.toDouble()).toLong()
         session.maxLayoutNs =
             max(
-                    session.maxLayoutNs.toDouble(),
-                    frame.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION).toDouble(),
-                )
+                session.maxLayoutNs.toDouble(),
+                frame.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION).toDouble()
+            )
                 .toLong()
         session.maxDrawNs =
             max(
-                    session.maxDrawNs.toDouble(),
-                    frame.getMetric(FrameMetrics.DRAW_DURATION).toDouble(),
-                )
+                session.maxDrawNs.toDouble(),
+                frame.getMetric(FrameMetrics.DRAW_DURATION).toDouble()
+            )
                 .toLong()
         session.maxSwapNs =
             max(
-                    session.maxSwapNs.toDouble(),
-                    frame.getMetric(FrameMetrics.SWAP_BUFFERS_DURATION).toDouble(),
-                )
+                session.maxSwapNs.toDouble(),
+                frame.getMetric(FrameMetrics.SWAP_BUFFERS_DURATION).toDouble()
+            )
                 .toLong()
         if (Build.VERSION.SDK_INT >= 31) {
             session.maxGpuNs =
                 max(
-                        session.maxGpuNs.toDouble(),
-                        frame.getMetric(FrameMetrics.GPU_DURATION).toDouble(),
-                    )
+                    session.maxGpuNs.toDouble(),
+                    frame.getMetric(FrameMetrics.GPU_DURATION).toDouble()
+                )
                     .toLong()
         }
         if (Build.VERSION.SDK_INT >= 36) {
@@ -244,15 +248,15 @@ internal class HomeReturnDiagnostics(private val activity: Activity, began: Long
         // No serialization/logging/disk work is placed in the pre-draw path.
         if (
             session.flushQueued ||
-                (!last && session.firstCommitNs == 0L && session.commitStatus == "pending")
+            (!last && session.firstCommitNs == 0L && session.commitStatus == "pending")
         ) {
             return
         }
         if (
             !last &&
-                !session.readyDurableRequested &&
-                !session.firstDurableRequested &&
-                session.flushes >= 5
+            !session.readyDurableRequested &&
+            !session.firstDurableRequested &&
+            session.flushes >= 5
         ) {
             return
         }
@@ -269,7 +273,7 @@ internal class HomeReturnDiagnostics(private val activity: Activity, began: Long
             val record = session.json().toString()
             Store.initialize(activity.applicationContext)
             Store.save(session.id, record, finalWrite || readyWrite || session.flushes == 1)
-            if (!session.logged || finalWrite && !session.loggedFinal) {
+            if (!session.logged || (finalWrite && !session.loggedFinal)) {
                 session.logged = true
                 session.loggedFinal = session.loggedFinal or finalWrite
                 // One initial and one final compact log entry per return at most.
@@ -329,15 +333,15 @@ internal class HomeReturnDiagnostics(private val activity: Activity, began: Long
             readyIcons = loaded
             ready =
                 selected > 0 &&
-                    slots > 0 &&
-                    readyIcons == slots &&
-                    attached &&
-                    visibility == View.VISIBLE &&
-                    windowVisibility == View.VISIBLE &&
-                    alpha > 0 &&
-                    globalVisible &&
-                    right > left &&
-                    bottom > top
+                slots > 0 &&
+                readyIcons == slots &&
+                attached &&
+                visibility == View.VISIBLE &&
+                windowVisibility == View.VISIBLE &&
+                alpha > 0 &&
+                globalVisible &&
+                right > left &&
+                bottom > top
         }
 
         fun json(): JSONObject {
@@ -442,7 +446,7 @@ internal class HomeReturnDiagnostics(private val activity: Activity, began: Long
             put(
                 frame,
                 "meanTotalMs",
-                if (metricFrames == 0) JSONObject.NULL else totalNs / 1e6 / metricFrames,
+                if (metricFrames == 0) JSONObject.NULL else totalNs / 1e6 / metricFrames
             )
             put(frame, "maxTotalMs", maxTotalNs / 1e6)
             put(frame, "maxLayoutMs", metricValue(maxLayoutNs))
@@ -452,15 +456,13 @@ internal class HomeReturnDiagnostics(private val activity: Activity, began: Long
             put(
                 frame,
                 "lastFrameTimelineVsyncId",
-                if (lastVsyncId < 0) JSONObject.NULL else lastVsyncId,
+                if (lastVsyncId < 0) JSONObject.NULL else lastVsyncId
             )
             put(json, "frameMetrics", frame)
             return json
         }
 
-        fun relative(at: Long): Any {
-            return if (at == 0L) JSONObject.NULL else (at - anchorNs) / 1e6
-        }
+        fun relative(at: Long): Any = if (at == 0L) JSONObject.NULL else (at - anchorNs) / 1e6
     }
 
     private object Store {
@@ -538,9 +540,7 @@ internal class HomeReturnDiagnostics(private val activity: Activity, began: Long
         private const val EVENT_NS = 10000000000L
         private val IDS = AtomicLong()
 
-        private fun metricValue(ns: Long): Any {
-            return if (ns < 0) JSONObject.NULL else ns / 1e6
-        }
+        private fun metricValue(ns: Long): Any = if (ns < 0) JSONObject.NULL else ns / 1e6
 
         private fun put(json: JSONObject, key: String, value: Any) {
             try {

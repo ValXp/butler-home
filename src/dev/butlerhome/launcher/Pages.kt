@@ -31,8 +31,10 @@ internal class Pages(c: Context) : ViewGroup(c) {
     private var lastWidth = 0
     private var keyboardInset = 0
     private var velocity: VelocityTracker? = null
-    @JvmField var changed: Runnable = Runnable {}
-    @JvmField var scrolled: Runnable = Runnable {}
+
+    @JvmField var changed: Runnable = Runnable { Unit }
+
+    @JvmField var scrolled: Runnable = Runnable { Unit }
 
     init {
         isChildrenDrawingOrderEnabled = true
@@ -45,12 +47,10 @@ internal class Pages(c: Context) : ViewGroup(c) {
     private fun drawerWidth(measured: Int) =
         minOf(Style.dp(context, 240f), Math.round(measured * .56f))
 
-    fun drawerProgress(): Float {
-        return if (width == 0) {
-            0f
-        } else {
-            ((scrollX - width) / width.toFloat()).coerceIn(0f, 1f)
-        }
+    fun drawerProgress(): Float = if (width == 0) {
+        0f
+    } else {
+        ((scrollX - width) / width.toFloat()).coerceIn(0f, 1f)
     }
 
     private fun physical(scroll: Float): Float {
@@ -86,7 +86,11 @@ internal class Pages(c: Context) : ViewGroup(c) {
 
     fun keyboardInset(pixels: Int) {
         val before = drawerKeyboard
-        if (pixels == 0) drawerKeyboard = false else if (page == 2) drawerKeyboard = true
+        if (pixels == 0) {
+            drawerKeyboard = false
+        } else if (page == 2) {
+            drawerKeyboard = true
+        }
         if (keyboardInset == pixels && before == drawerKeyboard) return
         keyboardInset = pixels
         requestLayout()
@@ -152,11 +156,17 @@ internal class Pages(c: Context) : ViewGroup(c) {
         drawerTop =
             minOf(
                 if (keyboardInset > 0) edge else normalTop,
-                (available - Style.dp(context, 300f)).coerceAtLeast(0),
+                (available - Style.dp(context, 300f)).coerceAtLeast(0)
             )
         for (i in 0 until childCount) {
             val childWidth = if (i == 2) drawerWidth(width) else width
-            val bottom = if (i == 1) homeBottom else if (i == 2) drawerBottom + drawerTop else 0
+            val bottom = if (i == 1) {
+                homeBottom
+            } else if (i == 2) {
+                drawerBottom + drawerTop
+            } else {
+                0
+            }
             // Search owns this keyboard through its closing transition. Hidden
             // provider pages keep their natural size; native widget editors still resize.
             val childHeight = height + (if (drawerKeyboard && i < 2) keyboardInset else 0)
@@ -165,8 +175,8 @@ internal class Pages(c: Context) : ViewGroup(c) {
                     MeasureSpec.makeMeasureSpec(childWidth, MeasureSpec.EXACTLY),
                     MeasureSpec.makeMeasureSpec(
                         if (i == 3) homeBottom else (childHeight - bottom).coerceAtLeast(1),
-                        MeasureSpec.EXACTLY,
-                    ),
+                        MeasureSpec.EXACTLY
+                    )
                 )
         }
     }
@@ -194,9 +204,9 @@ internal class Pages(c: Context) : ViewGroup(c) {
     private fun widgetAt(v: View, x: Float, y: Float): Boolean {
         if (
             v is SeekBar ||
-                v is HorizontalScrollView ||
-                v.canScrollHorizontally(1) ||
-                v.canScrollHorizontally(-1)
+            v is HorizontalScrollView ||
+            v.canScrollHorizontally(1) ||
+            v.canScrollHorizontally(-1)
         ) {
             return true
         }
@@ -209,10 +219,10 @@ internal class Pages(c: Context) : ViewGroup(c) {
                 val cy = y + g.scrollY - child.y
                 if (
                     child.visibility == VISIBLE &&
-                        cx >= 0 &&
-                        cy >= 0 &&
-                        cx < child.width &&
-                        cy < child.height
+                    cx >= 0 &&
+                    cy >= 0 &&
+                    cx < child.width &&
+                    cy < child.height
                 ) {
                     val owns = widgetAt(child, cx, cy)
                     if (owns || child.isClickable) return owns
@@ -231,9 +241,11 @@ internal class Pages(c: Context) : ViewGroup(c) {
         blocked = widgetAt(this, downX, downY)
         outside =
             drawerProgress() > 0 &&
-                (downX < width - drawerWidth() * drawerProgress() ||
+            (
+                downX < width - drawerWidth() * drawerProgress() ||
                     downY < getChildAt(2).top ||
-                    downY >= getChildAt(2).bottom)
+                    downY >= getChildAt(2).bottom
+                )
         scroller.abortAnimation()
         velocity?.recycle()
         velocity = VelocityTracker.obtain()
@@ -248,10 +260,8 @@ internal class Pages(c: Context) : ViewGroup(c) {
         }
     }
 
-    private fun swipeScroll(position: Float): Int {
-        return Math.round(logical(position))
-            .coerceIn(firstGesturePage * width, (firstGesturePage + 1) * width)
-    }
+    private fun swipeScroll(position: Float): Int = Math.round(logical(position))
+        .coerceIn(firstGesturePage * width, (firstGesturePage + 1) * width)
 
     override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
         if (e.actionMasked == MotionEvent.ACTION_DOWN) {
@@ -286,7 +296,7 @@ internal class Pages(c: Context) : ViewGroup(c) {
             if (!dragging && abs(dy) > slop && abs(dy) > abs(dx)) {
                 blocked = true
             }
-            if (!blocked && (dragging || abs(dx) > slop && abs(dx) > abs(dy) * 1.4f)) {
+            if (!blocked && (dragging || (abs(dx) > slop && abs(dx) > abs(dy) * 1.4f))) {
                 beginSwipe(dx)
                 scrollTo(swipeScroll(physical(origin.toFloat()) - dx), 0)
             }
@@ -303,7 +313,9 @@ internal class Pages(c: Context) : ViewGroup(c) {
                     }
                     val projected = swipeScroll(physical(scrollX.toFloat()) - vx * .16f)
                     next = Math.round(projected / width.coerceAtLeast(1).toFloat())
-                } else if (outside) next = 1
+                } else if (outside) {
+                    next = 1
+                }
             }
             dragging = false
             if (velocity != null) {
@@ -317,9 +329,7 @@ internal class Pages(c: Context) : ViewGroup(c) {
         return true
     }
 
-    override fun performClick(): Boolean {
-        return super.performClick()
-    }
+    override fun performClick(): Boolean = super.performClick()
 
     override fun computeScroll() {
         if (scroller.computeScrollOffset()) {

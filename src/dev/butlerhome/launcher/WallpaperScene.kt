@@ -11,8 +11,11 @@ import android.graphics.drawable.Drawable
 /** Holds the screen crop steady while the keyboard resizes the window. */
 internal class WallpaperScene(@JvmField val bitmap: Bitmap, width: Int, height: Int) : Drawable() {
     @JvmField val screen = RectF(0f, 0f, width.toFloat(), height.toFloat())
+
     @JvmField val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+
     @JvmField var previous: Bitmap? = null
+
     @JvmField var mix = 255
 
     override fun draw(canvas: Canvas) {

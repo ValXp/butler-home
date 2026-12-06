@@ -18,7 +18,11 @@ import android.view.View
 import kotlin.math.roundToInt
 
 /** One wallpaper lens and one translucent fallback for every launcher surface. */
-internal class LiquidGlass(context: Context, radius: Int, private val opacityControl: GlassControl) : Drawable() {
+internal class LiquidGlass(
+    context: Context,
+    radius: Int,
+    private val opacityControl: GlassControl
+) : Drawable() {
     private val density = context.resources.displayMetrics.density
     private val baseCorner = radius * density
     private var tuning = GlassTuning()
@@ -95,13 +99,14 @@ internal class LiquidGlass(context: Context, radius: Int, private val opacityCon
         val tint = android.graphics.Color.rgb(
             (255 * tuning.fraction(GlassControl.RED)).roundToInt(),
             (255 * tuning.fraction(GlassControl.GREEN)).roundToInt(),
-            (255 * tuning.fraction(GlassControl.BLUE)).roundToInt(),
+            (255 * tuning.fraction(GlassControl.BLUE)).roundToInt()
         )
         val surfaceScale = tuning[opacityControl].toFloat() / opacityControl.initial
         fun tinted(a: Int): Int {
             val strength = tuning.fraction(GlassControl.TINT) * 2
             val adjusted = if (strength <= 1) a * strength else a + (255 - a) * (strength - 1)
-            return ((adjusted * surfaceScale).roundToInt().coerceIn(0, 255) shl 24) or (tint and 0xffffff)
+            return ((adjusted * surfaceScale).roundToInt().coerceIn(0, 255) shl 24) or
+                (tint and 0xffffff)
         }
         body =
             LinearGradient(
@@ -111,7 +116,7 @@ internal class LiquidGlass(context: Context, radius: Int, private val opacityCon
                 lens.bottom,
                 intArrayOf(tinted(alpha + 4), tinted(alpha), tinted(alpha + 8)),
                 floatArrayOf(0f, .55f, 1f),
-                Shader.TileMode.CLAMP,
+                Shader.TileMode.CLAMP
             )
         sheen =
             RadialGradient(
@@ -120,7 +125,7 @@ internal class LiquidGlass(context: Context, radius: Int, private val opacityCon
                 maxOf(density, lens.width() * .8f),
                 intArrayOf(0x0cffffff, 0x00ffffff),
                 null,
-                Shader.TileMode.CLAMP,
+                Shader.TileMode.CLAMP
             )
         rim =
             LinearGradient(
@@ -130,7 +135,7 @@ internal class LiquidGlass(context: Context, radius: Int, private val opacityCon
                 lens.bottom,
                 intArrayOf(0x48ffffff, 0x12ffffff, 0x08000000, 0x25ffffff),
                 floatArrayOf(0f, .32f, .68f, 1f),
-                Shader.TileMode.CLAMP,
+                Shader.TileMode.CLAMP
             )
     }
 
@@ -150,8 +155,10 @@ internal class LiquidGlass(context: Context, radius: Int, private val opacityCon
         paint.shader = body
         canvas.drawRoundRect(lens, corner, corner, paint)
         paint.alpha =
-            (opacity * tuning[opacityControl].toFloat() / opacityControl.initial *
-                tuning[GlassControl.SHINE] / GlassControl.SHINE.initial).roundToInt().coerceIn(0, 255)
+            (
+                opacity * tuning[opacityControl].toFloat() / opacityControl.initial *
+                    tuning[GlassControl.SHINE] / GlassControl.SHINE.initial
+                ).roundToInt().coerceIn(0, 255)
         canvas.save()
         canvas.clipPath(clip)
         paint.shader = sheen
@@ -203,7 +210,7 @@ internal class LiquidGlass(context: Context, radius: Int, private val opacityCon
             screenW,
             screenH,
             alpha,
-            tuning,
+            tuning
         )
 
     override fun getOutline(outline: Outline) {

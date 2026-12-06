@@ -46,7 +46,8 @@ internal class WallpaperRotation(c: Context, @JvmField val clock: Clock, @JvmFie
     }
 
     fun interface Sink {
-        @Throws(IOException::class) fun apply(image: Bitmap): Int
+        @Throws(IOException::class)
+        fun apply(image: Bitmap): Int
     }
 
     internal class SystemSink(c: Context) : Sink {
@@ -62,7 +63,7 @@ internal class WallpaperRotation(c: Context, @JvmField val clock: Clock, @JvmFie
                 image,
                 Rect(0, 0, image.width, image.height),
                 false,
-                WallpaperManager.FLAG_SYSTEM,
+                WallpaperManager.FLAG_SYSTEM
             )
         }
     }
@@ -71,7 +72,7 @@ internal class WallpaperRotation(c: Context, @JvmField val clock: Clock, @JvmFie
         @JvmField val lens: LensImage,
         @JvmField val generation: String?,
         @JvmField val width: Int,
-        @JvmField val height: Int,
+        @JvmField val height: Int
     ) {
         @JvmField val colors: WallpaperColors = WallpaperColors.fromBitmap(lens.sharp)
 
@@ -84,11 +85,12 @@ internal class WallpaperRotation(c: Context, @JvmField val clock: Clock, @JvmFie
     class Result(
         @JvmField val frame: Frame?,
         @JvmField val error: String?,
-        @JvmField val changed: Boolean,
+        @JvmField val changed: Boolean
     )
 
     @JvmField val context: Context = c.applicationContext
     private val settingsGeneration = HomeSettings.restoreGeneration
+
     @JvmField val prefs: SharedPreferences = HomeSettings.preferences(context, "wallpaper_rotation")
     private val main = Handler(Looper.getMainLooper())
 
@@ -100,13 +102,9 @@ internal class WallpaperRotation(c: Context, @JvmField val clock: Clock, @JvmFie
         context: Context
     ) : this(context, Clock { System.currentTimeMillis() }, SystemSink(context))
 
-    fun enabled(): Boolean {
-        return prefs.getBoolean("enabled", false)
-    }
+    fun enabled(): Boolean = prefs.getBoolean("enabled", false)
 
-    fun configured(): Boolean {
-        return !prefs.getString("tree", "")!!.isEmpty()
-    }
+    fun configured(): Boolean = !prefs.getString("tree", "")!!.isEmpty()
 
     fun nextDelay(): Long {
         val now = clock.now()
@@ -120,14 +118,12 @@ internal class WallpaperRotation(c: Context, @JvmField val clock: Clock, @JvmFie
         main.removeCallbacksAndMessages(null)
     }
 
-    fun folderIntent(): Intent {
-        return Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
-            .addFlags(
-                Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
-                    Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
-            )
-    }
+    fun folderIntent(): Intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+        .addFlags(
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
+                Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
+        )
 
     fun choose(tree: Uri?, flags: Int, width: Int, height: Int, done: Consumer<Result>) {
         if (tree == null || (flags and Intent.FLAG_GRANT_READ_URI_PERMISSION) == 0) {
@@ -137,7 +133,7 @@ internal class WallpaperRotation(c: Context, @JvmField val clock: Clock, @JvmFie
         try {
             context.contentResolver.takePersistableUriPermission(
                 tree,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION
             )
         } catch (e: SecurityException) {
             done.accept(
@@ -169,12 +165,12 @@ internal class WallpaperRotation(c: Context, @JvmField val clock: Clock, @JvmFie
                         width,
                         height,
                         false,
-                        allowed,
+                        allowed
                     )
                 }
                 Result(load(width, height), null, false)
             },
-            done,
+            done
         )
     }
 
@@ -199,7 +195,7 @@ internal class WallpaperRotation(c: Context, @JvmField val clock: Clock, @JvmFie
                     Result(
                         null,
                         "Couldn't read the wallpaper folder. The last image is kept.",
-                        false,
+                        false
                     )
                 Log.w("ButlerHome", "Wallpaper input", e)
             }
@@ -225,13 +221,13 @@ internal class WallpaperRotation(c: Context, @JvmField val clock: Clock, @JvmFie
         val children =
             DocumentsContract.buildChildDocumentsUriUsingTree(
                 tree,
-                DocumentsContract.getTreeDocumentId(tree),
+                DocumentsContract.getTreeDocumentId(tree)
             )
         val result = ArrayList<Uri?>()
         val columns =
             arrayOf(
                 DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                DocumentsContract.Document.COLUMN_MIME_TYPE,
+                DocumentsContract.Document.COLUMN_MIME_TYPE
             )
         try {
             context.contentResolver.query(children, columns, null, null, null).use { cursor ->
@@ -262,7 +258,7 @@ internal class WallpaperRotation(c: Context, @JvmField val clock: Clock, @JvmFie
         screenWidth: Int,
         screenHeight: Int,
         choosing: Boolean,
-        allowed: BooleanSupplier,
+        allowed: BooleanSupplier
     ): Result {
         val oldTree = prefs.getString("tree", "")
         var nextFile: File? = null
@@ -294,7 +290,7 @@ internal class WallpaperRotation(c: Context, @JvmField val clock: Clock, @JvmFie
             if (crop == null) {
                 throw IOException(
                     "No supported image could be decoded. The last wallpaper is kept.",
-                    decodeFailure,
+                    decodeFailure
                 )
             }
             if (!allowed.asBoolean) return Result(null, null, false)
@@ -315,9 +311,9 @@ internal class WallpaperRotation(c: Context, @JvmField val clock: Clock, @JvmFie
             synchronized(HomeSettings::class.java) {
                 if (
                     settingsGeneration != HomeSettings.restoreGeneration ||
-                        closed ||
-                        !allowed.asBoolean ||
-                        (!choosing && !enabled())
+                    closed ||
+                    !allowed.asBoolean ||
+                    (!choosing && !enabled())
                 ) {
                     nextFile.delete()
                     return Result(null, null, false)
@@ -344,15 +340,17 @@ internal class WallpaperRotation(c: Context, @JvmField val clock: Clock, @JvmFie
                         .commit()
                 if (!saved) {
                     throw IOException(
-                        "Wallpaper applied, but rotation could not be saved. Reopen the folder chooser."
+                        "Wallpaper applied, but rotation could not be saved. Reopen the " +
+                            "folder chooser."
                     )
                 }
                 val key = nextFile.name
                 val cached = directory.listFiles()
-                if (cached != null)
+                if (cached != null) {
                     for (file in cached) {
                         if (file != nextFile) file.delete()
                     }
+                }
                 if (choosing && !oldTree!!.isEmpty() && (oldTree != tree.toString())) {
                     release(Uri.parse(oldTree))
                 }
@@ -365,8 +363,9 @@ internal class WallpaperRotation(c: Context, @JvmField val clock: Clock, @JvmFie
             // Keep the last-good cache and current folder on failed selection/rotation.
             if (nextFile != null && nextFile.name != prefs.getString("file", "")) nextFile.delete()
             synchronized(HomeSettings::class.java) {
-                if (settingsGeneration != HomeSettings.restoreGeneration)
+                if (settingsGeneration != HomeSettings.restoreGeneration) {
                     return Result(null, null, false)
+                }
                 if (choosing && tree.toString() != oldTree) release(tree)
                 message =
                     if (error.message == null) {
@@ -383,7 +382,9 @@ internal class WallpaperRotation(c: Context, @JvmField val clock: Clock, @JvmFie
             var old: Frame? = null
             try {
                 old = load(screenWidth, screenHeight)
-            } catch (ignored: IOException) {}
+            } catch (ignored: IOException) {
+                // The previous image is unavailable.
+            }
             return Result(old, message, false)
         }
     }
@@ -392,9 +393,11 @@ internal class WallpaperRotation(c: Context, @JvmField val clock: Clock, @JvmFie
         try {
             context.contentResolver.releasePersistableUriPermission(
                 uri,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION
             )
-        } catch (ignored: SecurityException) {}
+        } catch (ignored: SecurityException) {
+            // The folder grant was already released.
+        }
     }
 
     @Throws(IOException::class)
@@ -402,15 +405,16 @@ internal class WallpaperRotation(c: Context, @JvmField val clock: Clock, @JvmFie
         val target = bounded(width, height)
         val input =
             ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri!!)) {
-                decoder: ImageDecoder,
-                info: ImageInfo,
-                source: ImageDecoder.Source? ->
+                    decoder: ImageDecoder,
+                    info: ImageInfo,
+                    source: ImageDecoder.Source?
+                ->
                 val w = info.size.width
                 val h = info.size.height
                 val factor = min(1.0, min((3072f / w).toDouble(), (3072f / h).toDouble())).toFloat()
                 decoder.setTargetSize(
                     max(1.0, Math.round(w * factor).toDouble()).toInt(),
-                    max(1.0, Math.round(h * factor).toDouble()).toInt(),
+                    max(1.0, Math.round(h * factor).toDouble()).toInt()
                 )
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 decoder.onPartialImageListener = OnPartialImageListener { e: DecodeException? ->
@@ -420,9 +424,9 @@ internal class WallpaperRotation(c: Context, @JvmField val clock: Clock, @JvmFie
         val result = Bitmap.createBitmap(target[0], target[1], Bitmap.Config.ARGB_8888)
         val scale =
             max(
-                    (target[0] / input.width.toFloat()).toDouble(),
-                    (target[1] / input.height.toFloat()).toDouble(),
-                )
+                (target[0] / input.width.toFloat()).toDouble(),
+                (target[1] / input.height.toFloat()).toDouble()
+            )
                 .toFloat()
         val w = input.width * scale
         val h = input.height * scale
@@ -435,9 +439,9 @@ internal class WallpaperRotation(c: Context, @JvmField val clock: Clock, @JvmFie
                 (target[0] - w) / 2,
                 (target[1] - h) / 2,
                 (target[0] + w) / 2,
-                (target[1] + h) / 2,
+                (target[1] + h) / 2
             ),
-            Paint(Paint.FILTER_BITMAP_FLAG),
+            Paint(Paint.FILTER_BITMAP_FLAG)
         )
         input.recycle()
         return result
@@ -446,16 +450,16 @@ internal class WallpaperRotation(c: Context, @JvmField val clock: Clock, @JvmFie
     private fun bounded(width: Int, height: Int): IntArray {
         val scale =
             min(
-                    1.0,
-                    min(
-                        (1440f / max(1.0, width.toDouble())).toDouble(),
-                        (2560f / max(1.0, height.toDouble())).toDouble(),
-                    ),
+                1.0,
+                min(
+                    (1440f / max(1.0, width.toDouble())).toDouble(),
+                    (2560f / max(1.0, height.toDouble())).toDouble()
                 )
+            )
                 .toFloat()
         return intArrayOf(
             max(1.0, Math.round(width * scale).toDouble()).toInt(),
-            max(1.0, Math.round(height * scale).toDouble()).toInt(),
+            max(1.0, Math.round(height * scale).toDouble()).toInt()
         )
     }
 
@@ -465,9 +469,9 @@ internal class WallpaperRotation(c: Context, @JvmField val clock: Clock, @JvmFie
         if (file!!.isEmpty()) return null
         if (
             cachedFrame != null &&
-                cachedFrame!!.generation == file &&
-                cachedFrame!!.width == width &&
-                cachedFrame!!.height == height
+            cachedFrame!!.generation == file &&
+            cachedFrame!!.width == width &&
+            cachedFrame!!.height == height
         ) {
             return cachedFrame
         }
@@ -480,7 +484,7 @@ internal class WallpaperRotation(c: Context, @JvmField val clock: Clock, @JvmFie
                 LensImage.prepare(bitmap, context.resources.displayMetrics.density, width),
                 file,
                 width,
-                height,
+                height
             )
         return cachedFrame
     }

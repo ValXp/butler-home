@@ -71,6 +71,22 @@ launcher role, and location and folder access. On a new installation, tap a
 restored widget to reconnect it and complete any setup its app requires.
 Choose the wallpaper folder again if Android asks for access.
 
+## Release checks
+
+GitHub Actions checks every push and pull request. It checks tracked Kotlin
+files with ktlint 1.8.0, checks braces and line length against the
+[Android Kotlin style guide](https://developer.android.com/kotlin/style-guide),
+and scans Git history for secrets with Gitleaks 8.30.1. To run the Kotlin
+checks locally, use JDK 17 or later and the ktlint 1.8.0 executable.
+
+```sh
+ktlint 'src/**/*.kt' 'tests/**/*.kt'
+mkdir -p build/style
+cp "$(command -v ktlint)" build/style/ktlint.jar
+javac -proc:none -cp build/style/ktlint.jar -d build/style checks/KotlinStyle.java
+git ls-files -z -- '*.kt' '*.kts' | xargs -0 java -cp build/style:build/style/ktlint.jar KotlinStyle
+```
+
 ## Build
 
 On Linux or macOS, install Python 3.8+, JDK 17, the Kotlin 2.2.21 command-line compiler, Android SDK Platform 36, and

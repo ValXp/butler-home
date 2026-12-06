@@ -26,7 +26,7 @@ internal class FolderOverlay(
     private val key: String,
     private val folder: HomeStore.Folder,
     private val anchor: View,
-    private val dismiss: (FolderOverlay) -> Unit,
+    private val dismiss: (FolderOverlay) -> Unit
 ) : FrameLayout(home) {
     private val scrim = View(home)
     private val panel = FrameLayout(home)
@@ -80,7 +80,12 @@ internal class FolderOverlay(
         editor.imeOptions = EditorInfo.IME_ACTION_DONE
         editor.visibility = GONE
         editor.setOnEditorActionListener { _, action, _ ->
-            if (action == EditorInfo.IME_ACTION_DONE) { finishRename(); true } else false
+            if (action == EditorInfo.IME_ACTION_DONE) {
+                finishRename()
+                true
+            } else {
+                false
+            }
         }
         addView(editor, LayoutParams(-1, dp(52), Gravity.CENTER))
         pager.isHorizontalScrollBarEnabled = false
@@ -101,7 +106,9 @@ internal class FolderOverlay(
         editor.setText(folder.name)
         editor.requestFocus()
         editor.selectAll()
-        home.getSystemService(InputMethodManager::class.java).showSoftInput(editor, InputMethodManager.SHOW_IMPLICIT)
+        home.getSystemService(
+            InputMethodManager::class.java
+        ).showSoftInput(editor, InputMethodManager.SHOW_IMPLICIT)
     }
 
     fun finishRename(): Boolean {
@@ -112,7 +119,9 @@ internal class FolderOverlay(
             home.store.save()
         }
         heading.text = name
-        home.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(editor.windowToken, 0)
+        home.getSystemService(
+            InputMethodManager::class.java
+        ).hideSoftInputFromWindow(editor.windowToken, 0)
         requestFocus()
         editor.visibility = GONE
         heading.visibility = VISIBLE
@@ -163,7 +172,10 @@ internal class FolderOverlay(
         label.ellipsize = TextUtils.TruncateAt.END
         label.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         cell.addView(label, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) })
-        cell.setOnClickListener { close(false); home.launch(app) }
+        cell.setOnClickListener {
+            close(false)
+            home.launch(app)
+        }
         cell.setOnLongClickListener {
             finishRename()
             home.beginAppDrag(image, HomeStore.DragItem(member, null, folder = key))
@@ -172,7 +184,10 @@ internal class FolderOverlay(
     }
 
     private fun updateDots() {
-        for (i in 0 until dots.childCount) dots.getChildAt(i).alpha = if (i == pager.page) 1f else .4f
+        for (i in 0 until dots.childCount) {
+            dots.getChildAt(i).alpha =
+                if (i == pager.page) 1f else .4f
+        }
     }
 
     private inner class Pager(context: Context) : HorizontalScrollView(context) {
@@ -191,12 +206,17 @@ internal class FolderOverlay(
                 startPage = page
             }
             val handled = super.dispatchTouchEvent(event)
-            if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+            if (event.actionMasked == MotionEvent.ACTION_UP ||
+                event.actionMasked == MotionEvent.ACTION_CANCEL
+            ) {
                 val dx = downX - event.x
                 val next = if (event.actionMasked == MotionEvent.ACTION_UP &&
-                    abs(dx) > maxOf(width / 8, ViewConfiguration.get(context).scaledTouchSlop)) {
+                    abs(dx) > maxOf(width / 8, ViewConfiguration.get(context).scaledTouchSlop)
+                ) {
                     startPage + if (dx > 0) 1 else -1
-                } else page
+                } else {
+                    page
+                }
                 go(next, true)
             }
             return handled
@@ -218,7 +238,9 @@ internal class FolderOverlay(
             editor.layoutParams.width = side
             panel.layoutParams.width = side
             panel.layoutParams.height = side
-            for (i in 0 until pages) strip.getChildAt(i).layoutParams.width = side
+            for (i in 0 until pages) {
+                strip.getChildAt(i).layoutParams.width = side
+            }
         }
         heading.translationY = -side / 2f - dp(34)
         editor.translationY = heading.translationY
@@ -244,7 +266,17 @@ internal class FolderOverlay(
         scrim.alpha = 0f
         heading.alpha = 0f
         panel.addOnLayoutChangeListener(object : OnLayoutChangeListener {
-            override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
+            override fun onLayoutChange(
+                v: View,
+                l: Int,
+                t: Int,
+                r: Int,
+                b: Int,
+                ol: Int,
+                ot: Int,
+                or: Int,
+                ob: Int
+            ) {
                 panel.removeOnLayoutChangeListener(this)
                 if (closing) return
                 panel.translationX = originX()
@@ -284,7 +316,12 @@ internal class FolderOverlay(
     private fun handleDrag(event: DragEvent): Boolean {
         val item = event.localState as? HomeStore.DragItem ?: return false
         if (item.folder != key) return false
-        val inside = Rect(panel.left, panel.top, panel.right, panel.bottom).contains(event.x.toInt(), event.y.toInt())
+        val inside = Rect(
+            panel.left,
+            panel.top,
+            panel.right,
+            panel.bottom
+        ).contains(event.x.toInt(), event.y.toInt())
         when (event.action) {
             DragEvent.ACTION_DRAG_LOCATION -> {
                 if (!inside) {
@@ -303,13 +340,22 @@ internal class FolderOverlay(
                     if (direction != 0) postDelayed(turnPage, 450)
                 }
             }
+
             DragEvent.ACTION_DROP -> {
                 if (!inside) return false
                 val grid = strip.getChildAt(pager.page) ?: return false
                 val x = event.x - panel.left - grid.paddingLeft
                 val y = event.y - panel.top - grid.paddingTop
-                val col = (x * 3 / (panel.width - grid.paddingLeft - grid.paddingRight)).toInt().coerceIn(0, 2)
-                val row = (y * 3 / (panel.height - grid.paddingTop - grid.paddingBottom)).toInt().coerceIn(0, 2)
+                val width = panel.width - grid.paddingLeft - grid.paddingRight
+                val col = (x * 3 / width).toInt().coerceIn(
+                    0,
+                    2
+                )
+                val height = panel.height - grid.paddingTop - grid.paddingBottom
+                val row = (y * 3 / height).toInt().coerceIn(
+                    0,
+                    2
+                )
                 val member = item.component ?: return false
                 val index = (pager.page * 9 + row * 3 + col).coerceAtMost(folder.members.lastIndex)
                 if (folder.members.indexOf(member) != index && folder.members.remove(member)) {
@@ -320,6 +366,7 @@ internal class FolderOverlay(
                     pager.post { pager.go(current, false) }
                 }
             }
+
             DragEvent.ACTION_DRAG_ENDED, DragEvent.ACTION_DRAG_EXITED -> {
                 removeCallbacks(turnPage)
                 edgeDirection = 0

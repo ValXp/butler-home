@@ -13,19 +13,29 @@ internal class HomeStore(@JvmField val prefs: android.content.SharedPreferences)
 
     open class Placement {
         @JvmField var key: String = UUID.randomUUID().toString()
+
         @JvmField var page = 1
+
         @JvmField var x = 0
+
         @JvmField var y = 0
+
         @JvmField var w = 1
+
         @JvmField var h = 1
     }
 
     class Stack : Placement() {
         @JvmField var name = "Widgets"
+
         @JvmField var ids = ArrayList<Int>()
+
         @JvmField var maxHostHeightPx = 0
+
         @JvmField var selected = 0
+
         @JvmField var height = 240
+
         @JvmField var autoSize = true
 
         init {
@@ -44,14 +54,16 @@ internal class HomeStore(@JvmField val prefs: android.content.SharedPreferences)
         val placement: Placement?,
         val widgetId: Int? = null,
         val fromDock: Boolean = false,
-        val folder: String? = null,
+        val folder: String? = null
     )
 
     class Folder(var name: String, val members: MutableList<String>)
     val folders = linkedMapOf<String, Folder>()
 
     @JvmField val dock = ArrayList<String>()
+
     @JvmField val stacks = ArrayList<Stack>()
+
     @JvmField val icons = ArrayList<Icon>()
 
     init {
@@ -62,8 +74,10 @@ internal class HomeStore(@JvmField val prefs: android.content.SharedPreferences)
         readArray("folders", "folder") { items, i ->
             val json = items.getJSONObject(i)
             val members = json.getJSONArray("members")
-            folders[json.getString("id")] = Folder(json.getString("name"),
-                MutableList(members.length()) { members.getString(it) })
+            folders[json.getString("id")] = Folder(
+                json.getString("name"),
+                MutableList(members.length()) { members.getString(it) }
+            )
         }
         readArray("dock", "dock") { items, i ->
             val id = items.getString(i)
@@ -94,25 +108,24 @@ internal class HomeStore(@JvmField val prefs: android.content.SharedPreferences)
         }
     }
 
-    private fun readStack(json: JSONObject, index: Int): Stack =
-        Stack().apply {
-            readPosition(json, this)
-            key = json.getString("key")
-            name = json.optString("name", "Widgets")
-            selected = json.optInt("selected")
-            autoSize = json.optBoolean("autoSize", false)
-            height = json.optInt("height", 240).coerceIn(120, 600)
-            if (!json.has("page")) {
-                page = 0
-                y = index * 2
-                h = Math.round(height / 120f).coerceIn(1, 4)
-            }
-            val savedIds = json.getJSONArray("ids")
-            for (i in 0 until savedIds.length()) {
-                val id = savedIds.getInt(i)
-                if (id !in ids) ids.add(id)
-            }
+    private fun readStack(json: JSONObject, index: Int): Stack = Stack().apply {
+        readPosition(json, this)
+        key = json.getString("key")
+        name = json.optString("name", "Widgets")
+        selected = json.optInt("selected")
+        autoSize = json.optBoolean("autoSize", false)
+        height = json.optInt("height", 240).coerceIn(120, 600)
+        if (!json.has("page")) {
+            page = 0
+            y = index * 2
+            h = Math.round(height / 120f).coerceIn(1, 4)
         }
+        val savedIds = json.getJSONArray("ids")
+        for (i in 0 until savedIds.length()) {
+            val id = savedIds.getInt(i)
+            if (id !in ids) ids.add(id)
+        }
+    }
 
     private fun readPosition(json: JSONObject, p: Placement) {
         p.key = json.optString("key", p.key)
@@ -140,11 +153,10 @@ internal class HomeStore(@JvmField val prefs: android.content.SharedPreferences)
         }
     }
 
-    fun placements() =
-        ArrayList<Placement>(stacks.size + icons.size).apply {
-            addAll(stacks)
-            addAll(icons)
-        }
+    fun placements() = ArrayList<Placement>(stacks.size + icons.size).apply {
+        addAll(stacks)
+        addAll(icons)
+    }
 
     @JvmOverloads
     fun vacant(
@@ -154,7 +166,7 @@ internal class HomeStore(@JvmField val prefs: android.content.SharedPreferences)
         y: Int,
         w: Int,
         h: Int,
-        all: List<Placement> = placements(),
+        all: List<Placement> = placements()
     ): Boolean {
         if (x < 0 || y < 0 || x + w > COLS || (page == 1 && y + h > HOME_ROWS)) return false
         return all.none {
@@ -173,7 +185,7 @@ internal class HomeStore(@JvmField val prefs: android.content.SharedPreferences)
         page: Int,
         w: Int,
         h: Int,
-        all: List<Placement> = placements(),
+        all: List<Placement> = placements()
     ): IntArray? {
         val end = if (page == 1) HOME_ROWS else maxOf(12, all.size * 6 + 6)
         for (y in 0 until end) {
@@ -204,23 +216,23 @@ internal class HomeStore(@JvmField val prefs: android.content.SharedPreferences)
         }
     }
 
-    fun stackAt(page: Int, x: Int, y: Int, source: Stack): Stack? =
-        stacks.firstOrNull {
-            it !== source &&
-                it.page == page &&
-                x in it.x until it.x + it.w &&
-                y in it.y until it.y + it.h
-        }
+    fun stackAt(page: Int, x: Int, y: Int, source: Stack): Stack? = stacks.firstOrNull {
+        it !== source &&
+            it.page == page &&
+            x in it.x until it.x + it.w &&
+            y in it.y until it.y + it.h
+    }
 
     fun combine(source: Stack, target: Stack): Boolean {
         if (
             source === target ||
-                source !in stacks ||
-                target !in stacks ||
-                source.ids.isEmpty() ||
-                pendingStack() == source.key
-        )
+            source !in stacks ||
+            target !in stacks ||
+            source.ids.isEmpty() ||
+            pendingStack() == source.key
+        ) {
             return false
+        }
         target.selected = target.ids.size + source.selected.coerceIn(source.ids.indices)
         target.ids.addAll(source.ids)
         target.autoSize = false
@@ -234,7 +246,7 @@ internal class HomeStore(@JvmField val prefs: android.content.SharedPreferences)
         id: Int,
         page: Int = source.page,
         x: Int? = null,
-        y: Int? = null,
+        y: Int? = null
     ): Boolean {
         if (source.ids.size < 2 || id !in source.ids) return false
         val tile = standalone(page, source.w, source.h) ?: return false
@@ -290,7 +302,13 @@ internal class HomeStore(@JvmField val prefs: android.content.SharedPreferences)
         val folder = folders[folderKey] ?: return
         if (!folder.members.remove(member) || folder.members.size > 1) return
         val key = checkNotNull(folderKey)
-        replaceShortcut(key, folder.members.firstOrNull(), icons.firstOrNull { it.component == key })
+        replaceShortcut(
+            key,
+            folder.members.firstOrNull(),
+            icons.firstOrNull {
+                it.component == key
+            }
+        )
         folders.remove(key)
     }
 
@@ -308,7 +326,9 @@ internal class HomeStore(@JvmField val prefs: android.content.SharedPreferences)
             val id = "folder:" + UUID.randomUUID()
             folders[id] = Folder("Folder", mutableListOf(target, key))
             replaceShortcut(target, id, icon)
-        } else existing.members.add(key)
+        } else {
+            existing.members.add(key)
+        }
         icons.remove(item.placement as? Icon)
         if (item.fromDock) dock.remove(key)
         extract(item.folder, key)
@@ -321,12 +341,19 @@ internal class HomeStore(@JvmField val prefs: android.content.SharedPreferences)
         val source = item.placement as? Icon
         if (x !in 0 until COLS || y !in 0 until HOME_ROWS) return false
         if (!vacant(source, 1, x, y, 1, 1)) {
-            val neighbor = icons.firstOrNull { it.page == 1 && it.x == x && it.y == y } ?: return false
-            val space = source?.takeIf { it.page == 1 }?.let { intArrayOf(it.x, it.y) } ?: findFree(null, 1, 1, 1) ?: return false
+            val neighbor =
+                icons.firstOrNull { it.page == 1 && it.x == x && it.y == y } ?: return false
+            val space =
+                source?.takeIf { it.page == 1 }?.let { intArrayOf(it.x, it.y) }
+                    ?: findFree(null, 1, 1, 1)
+                    ?: return false
             neighbor.x = space[0]
             neighbor.y = space[1]
         }
-        val icon = source ?: Icon().also { it.component = component; icons.add(it) }
+        val icon = source ?: Icon().also {
+            it.component = component
+            icons.add(it)
+        }
         icon.page = 1
         icon.x = x
         icon.y = y
@@ -357,18 +384,22 @@ internal class HomeStore(@JvmField val prefs: android.content.SharedPreferences)
             throw IllegalStateException(error)
         }
         val folderJson = JSONArray().apply {
-            for ((id, folder) in folders) put(JSONObject().put("id", id)
-                .put("name", folder.name).put("members", JSONArray(folder.members)))
+            for ((id, folder) in folders) {
+                put(
+                    JSONObject().put("id", id)
+                        .put("name", folder.name).put("members", JSONArray(folder.members))
+                )
+            }
         }.toString()
         val dockJson = JSONArray(dock).toString()
         val stacksJson = savedStacks.toString()
         val iconsJson = savedIcons.toString()
         if (
             prefs.getInt("schema", 0) == 3 &&
-                folderJson == prefs.getString("folders", "") &&
-                dockJson == prefs.getString("dock", "") &&
-                stacksJson == prefs.getString("stacks", "") &&
-                iconsJson == prefs.getString("icons", "")
+            folderJson == prefs.getString("folders", "") &&
+            dockJson == prefs.getString("dock", "") &&
+            stacksJson == prefs.getString("stacks", "") &&
+            iconsJson == prefs.getString("icons", "")
         ) {
             return
         }
@@ -382,14 +413,13 @@ internal class HomeStore(@JvmField val prefs: android.content.SharedPreferences)
             .apply()
     }
 
-    private fun position(p: Placement) =
-        JSONObject()
-            .put("key", p.key)
-            .put("page", p.page)
-            .put("x", p.x)
-            .put("y", p.y)
-            .put("w", p.w)
-            .put("h", p.h)
+    private fun position(p: Placement) = JSONObject()
+        .put("key", p.key)
+        .put("page", p.page)
+        .put("x", p.x)
+        .put("y", p.y)
+        .put("w", p.w)
+        .put("h", p.h)
 
     fun find(key: String?) = stacks.firstOrNull { it.key == key }
 

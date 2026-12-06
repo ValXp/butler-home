@@ -9,9 +9,10 @@ import java.util.concurrent.Executor
 /** Signals a single page entry to each bound provider through its host options. */
 internal class WidgetPageEntry(
     private val manager: AppWidgetManager,
-    private val worker: Executor,
+    private val worker: Executor
 ) {
     private val signaled = HashSet<Int>()
+
     @Volatile private var activeEntry = 0L
     private var lastEntry = 0L
 

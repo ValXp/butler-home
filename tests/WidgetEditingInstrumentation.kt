@@ -25,7 +25,7 @@ class WidgetEditingInstrumentation : Instrumentation() {
             if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED,
             Bundle().apply {
                 putString("result", result.exceptionOrNull()?.stackTraceToString() ?: "Passed")
-            },
+            }
         )
     }
 
@@ -44,7 +44,7 @@ class WidgetEditingInstrumentation : Instrumentation() {
             home.widgets.manager.installedProviders.first {
                 it.configure == null &&
                     it.widgetCategory and
-                        android.appwidget.AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN != 0
+                    android.appwidget.AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN != 0
             }
         val ids = mutableListOf<Int>()
         try {
@@ -54,10 +54,9 @@ class WidgetEditingInstrumentation : Instrumentation() {
                 home.setEditing(true)
             }
             settle()
-            fun visibleViews() =
-                WindowInspector.getGlobalWindowViews()
-                    .flatMap { descendants(it) }
-                    .filter { it.isShown }
+            fun visibleViews() = WindowInspector.getGlobalWindowViews()
+                .flatMap { descendants(it) }
+                .filter { it.isShown }
             fun add() {
                 onMain {
                     visibleViews().first { it.contentDescription == "Add widget" }.performClick()
@@ -110,9 +109,9 @@ class WidgetEditingInstrumentation : Instrumentation() {
                     onMain {
                         if (
                             view.isLaidOut &&
-                                view.isAttachedToWindow &&
-                                view.width > 0 &&
-                                view.height > 0
+                            view.isAttachedToWindow &&
+                            view.width > 0 &&
+                            view.height > 0
                         ) {
                             val at = IntArray(2)
                             view.getLocationOnScreen(at)
@@ -128,7 +127,10 @@ class WidgetEditingInstrumentation : Instrumentation() {
             fun capture(name: String) {
                 uiAutomation.waitForIdle(400, 5000)
                 val bitmap = uiAutomation.takeScreenshot()
-                java.io.File(targetContext.getExternalFilesDir(null), "$name.png").outputStream().use {
+                java.io.File(
+                    targetContext.getExternalFilesDir(null),
+                    "$name.png"
+                ).outputStream().use {
                     bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
                 }
                 bitmap.recycle()
@@ -139,7 +141,11 @@ class WidgetEditingInstrumentation : Instrumentation() {
             settle()
             check(visibleViews().any { it.contentDescription == "Widget columns" })
             capture("widget-size")
-            onMain { visibleViews().filterIsInstance<TextView>().first { it.text.toString().equals("Cancel", true) }.performClick() }
+            onMain {
+                visibleViews().filterIsInstance<TextView>().first {
+                    it.text.toString().equals("Cancel", true)
+                }.performClick()
+            }
             settle()
             val corner = middle(handle)
             drag(corner, Point(corner.x + grid.cellW().toInt(), corner.y), false)
@@ -155,9 +161,13 @@ class WidgetEditingInstrumentation : Instrumentation() {
             settle()
             val editor = tile(0)
             fun labels(v: View): List<View> =
-                if (v.contentDescription?.startsWith("Show or drag") == true) listOf(v)
-                else if (v is ViewGroup) (0 until v.childCount).flatMap { labels(v.getChildAt(it)) }
-                else emptyList()
+                if (v.contentDescription?.startsWith("Show or drag") == true) {
+                    listOf(v)
+                } else if (v is ViewGroup) {
+                    (0 until v.childCount).flatMap { labels(v.getChildAt(it)) }
+                } else {
+                    emptyList()
+                }
             val members = labels(editor)
             drag(middle(members[0]), middle(members[1]), true)
             check(stack.ids.take(2) == listOf(ids[0], ids[1])) { "Member reorder failed" }
@@ -166,7 +176,7 @@ class WidgetEditingInstrumentation : Instrumentation() {
             drag(
                 middle(labels(tile(0))[0]),
                 Point(at[0] + grid.cellW().toInt() / 2, at[1] + grid.topOf(3).toInt() + 10),
-                true,
+                true
             )
             check(store.stacks.size == 2 && store.stacks.last().ids == listOf(ids[0])) {
                 "Member drag-out failed"
@@ -184,7 +194,9 @@ class WidgetEditingInstrumentation : Instrumentation() {
             )
         } finally {
             onMain {
-                for (id in ids) home.widgets.host.deleteAppWidgetId(id)
+                for (id in ids) {
+                    home.widgets.host.deleteAppWidgetId(id)
+                }
                 home.finish()
             }
         }
@@ -208,8 +220,11 @@ class WidgetEditingInstrumentation : Instrumentation() {
 
     private fun descendants(view: View): List<View> = buildList {
         add(view)
-        if (view is ViewGroup)
-            for (i in 0 until view.childCount) addAll(descendants(view.getChildAt(i)))
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                addAll(descendants(view.getChildAt(i)))
+            }
+        }
     }
 
     private fun drag(from: Point, to: Point, hold: Boolean) {
@@ -223,7 +238,7 @@ class WidgetEditingInstrumentation : Instrumentation() {
                     action,
                     x.toFloat(),
                     y.toFloat(),
-                    0,
+                    0
                 )
             event.source = InputDevice.SOURCE_TOUCHSCREEN
             try {
@@ -238,7 +253,7 @@ class WidgetEditingInstrumentation : Instrumentation() {
             send(
                 MotionEvent.ACTION_MOVE,
                 from.x + (to.x - from.x) * i / 12,
-                from.y + (to.y - from.y) * i / 12,
+                from.y + (to.y - from.y) * i / 12
             )
             SystemClock.sleep(20)
         }

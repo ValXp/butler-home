@@ -18,7 +18,7 @@ import kotlin.math.min
 internal class GlassDock(
     private val activity: HomeActivity,
     private val content: View,
-    host: FrameLayout,
+    host: FrameLayout
 ) {
     private var lastHeight = -1
     private var lastWidth = -1
@@ -29,6 +29,7 @@ internal class GlassDock(
     private val origin = IntArray(2)
     private var lastX = Int.MIN_VALUE
     private var lastY = Int.MIN_VALUE
+
     @JvmField var entranceCount: Int = 0
 
     init {
@@ -53,9 +54,7 @@ internal class GlassDock(
         }
     }
 
-    fun interactive(): Boolean {
-        return !pending && content.visibility == View.VISIBLE && content.alpha > 0
-    }
+    fun interactive(): Boolean = !pending && content.visibility == View.VISIBLE && content.alpha > 0
 
     fun returned() {
         if (!pending) return
@@ -103,7 +102,7 @@ internal class GlassDock(
                 FrameLayout.LayoutParams(
                     width,
                     Style.dp(activity, height.toFloat()),
-                    Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
+                    Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
                 )
             at.bottomMargin = Style.dp(activity, 8f)
             content.layoutParams = at

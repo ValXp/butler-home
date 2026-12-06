@@ -25,7 +25,7 @@ internal object WidgetSizing {
             }
         return intArrayOf(
             columns.coerceIn(1, HomeStore.COLS),
-            rows.coerceIn(1, HomeStore.HOME_ROWS),
+            rows.coerceIn(1, HomeStore.HOME_ROWS)
         )
     }
 

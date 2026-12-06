@@ -18,14 +18,10 @@ internal object IconArtwork {
     const val DOCK_DP: Int = 68 // Largest supported 200% dock icon.
 
     @JvmStatic
-    fun reusable(state: ConstantState?): Boolean {
-        return state is BitmapState && state.immutable
-    }
+    fun reusable(state: ConstantState?): Boolean = state is BitmapState && state.immutable
 
     @JvmStatic
-    fun sizeDp(state: ConstantState?): Int {
-        return if (state is RasterState) state.dp else Int.MAX_VALUE
-    }
+    fun sizeDp(state: ConstantState?): Int = if (state is RasterState) state.dp else Int.MAX_VALUE
 
     @JvmStatic
     fun raster(context: Context, source: Drawable, dp: Int, prepare: Boolean): ConstantState? {
@@ -54,7 +50,7 @@ internal object IconArtwork {
             fit.setRectToRect(
                 RectF(0f, 0f, width.toFloat(), height.toFloat()),
                 RectF(0f, 0f, size.toFloat(), size.toFloat()),
-                Matrix.ScaleToFit.CENTER,
+                Matrix.ScaleToFit.CENTER
             )
             canvas.concat(fit)
             source.draw(canvas)
@@ -72,25 +68,16 @@ internal object IconArtwork {
 
     private open class BitmapState(val bitmap: ConstantState?, val immutable: Boolean) :
         ConstantState() {
-        override fun newDrawable(): Drawable {
-            return bitmap!!.newDrawable()
-        }
+        override fun newDrawable(): Drawable = bitmap!!.newDrawable()
 
-        override fun newDrawable(resources: Resources?): Drawable {
-            return bitmap!!.newDrawable(resources)
-        }
+        override fun newDrawable(resources: Resources?): Drawable = bitmap!!.newDrawable(resources)
 
-        override fun newDrawable(resources: Resources?, theme: Theme?): Drawable {
-            return bitmap!!.newDrawable(resources, theme)
-        }
+        override fun newDrawable(resources: Resources?, theme: Theme?): Drawable =
+            bitmap!!.newDrawable(resources, theme)
 
-        override fun canApplyTheme(): Boolean {
-            return bitmap!!.canApplyTheme()
-        }
+        override fun canApplyTheme(): Boolean = bitmap!!.canApplyTheme()
 
-        override fun getChangingConfigurations(): Int {
-            return bitmap!!.changingConfigurations
-        }
+        override fun getChangingConfigurations(): Int = bitmap!!.changingConfigurations
     }
 
     private class RasterState(bitmap: ConstantState?, val dp: Int) : BitmapState(bitmap, true)

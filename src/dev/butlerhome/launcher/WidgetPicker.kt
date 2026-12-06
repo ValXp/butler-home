@@ -28,11 +28,14 @@ import kotlin.math.min
 internal class WidgetPicker(
     private val activity: HomeActivity,
     providers: List<AppWidgetProviderInfo>,
-    private val selected: Consumer<AppWidgetProviderInfo>,
+    private val selected: Consumer<AppWidgetProviderInfo>
 ) {
     @JvmField val view: LinearLayout
+
     @JvmField val list: ListView
+
     @JvmField val search: EditText
+
     @JvmField val entries: ArrayList<Entry> = ArrayList()
     private val all = ArrayList<Entry>()
 
@@ -43,20 +46,25 @@ internal class WidgetPicker(
         n: String,
         s: String,
         w: Int,
-        h: Int,
+        h: Int
     ) {
         @JvmField val provider: AppWidgetProviderInfo? = p
+
         @JvmField val app: String = a
+
         @JvmField val appKey: String = key
+
         @JvmField val name: String = n
+
         @JvmField val size: String = s
+
         @JvmField val area: Long = if (w > 0 && h > 0) w.toLong() * h else Long.MAX_VALUE
+
         @JvmField val width: Int = w
+
         @JvmField val height: Int = h
 
-        fun header(): Entry {
-            return Entry(null, app, appKey, "", "", 0, 0)
-        }
+        fun header(): Entry = Entry(null, app, appKey, "", "", 0, 0)
     }
 
     init {
@@ -108,29 +116,18 @@ internal class WidgetPicker(
         view.addView(list, LinearLayout.LayoutParams(-1, Style.dp(activity, 420f)))
         list.adapter =
             object : BaseAdapter() {
-                override fun getCount(): Int {
-                    return entries.size
-                }
+                override fun getCount(): Int = entries.size
 
-                override fun getItem(p: Int): Any {
-                    return entries[p]
-                }
+                override fun getItem(p: Int): Any = entries[p]
 
-                override fun getItemId(p: Int): Long {
-                    return p.toLong()
-                }
+                override fun getItemId(p: Int): Long = p.toLong()
 
-                override fun areAllItemsEnabled(): Boolean {
-                    return false
-                }
+                override fun areAllItemsEnabled(): Boolean = false
 
-                override fun isEnabled(p: Int): Boolean {
-                    return entries[p].provider != null
-                }
+                override fun isEnabled(p: Int): Boolean = entries[p].provider != null
 
-                override fun getView(position: Int, old: View?, parent: ViewGroup): View {
-                    return row(entries[position])
-                }
+                override fun getView(position: Int, old: View?, parent: ViewGroup): View =
+                    row(entries[position])
             }
         list.onItemClickListener =
             OnItemClickListener { p: AdapterView<*>?, v: View?, n: Int, id: Long ->
@@ -139,9 +136,9 @@ internal class WidgetPicker(
             }
         search.addTextChangedListener(
             object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence, x: Int, c: Int, n: Int) {}
+                override fun beforeTextChanged(s: CharSequence, x: Int, c: Int, n: Int) = Unit
 
-                override fun afterTextChanged(s: Editable) {}
+                override fun afterTextChanged(s: Editable) = Unit
 
                 override fun onTextChanged(s: CharSequence, x: Int, before: Int, count: Int) {
                     filter(s.toString())
@@ -151,16 +148,14 @@ internal class WidgetPicker(
         filter("")
     }
 
-    private fun appName(p: AppWidgetProviderInfo): String {
-        return try {
-            activity.packageManager
-                .getApplicationLabel(
-                    activity.packageManager.getReceiverInfo(p.provider, 0).applicationInfo
-                )
-                .toString()
-        } catch (e: Exception) {
-            p.provider.packageName
-        }
+    private fun appName(p: AppWidgetProviderInfo): String = try {
+        activity.packageManager
+            .getApplicationLabel(
+                activity.packageManager.getReceiverInfo(p.provider, 0).applicationInfo
+            )
+            .toString()
+    } catch (e: Exception) {
+        p.provider.packageName
     }
 
     fun filter(query: String) {
@@ -169,13 +164,15 @@ internal class WidgetPicker(
         val q = query.trim { it <= ' ' }.lowercase()
         for (entry in all) {
             if (
-                (entry.app +
+                (
+                    entry.app +
                         " " +
                         entry.name +
                         " " +
                         entry.size +
                         " " +
-                        checkNotNull(entry.provider).provider.flattenToString())
+                        checkNotNull(entry.provider).provider.flattenToString()
+                    )
                     .lowercase()
                     .contains(q)
             ) {
@@ -196,7 +193,7 @@ internal class WidgetPicker(
             Style.dp(activity, 4f),
             Style.dp(activity, 10f),
             Style.dp(activity, 4f),
-            Style.dp(activity, 10f),
+            Style.dp(activity, 10f)
         )
         if (entry.provider == null) {
             val icon = ImageView(activity)
@@ -207,7 +204,7 @@ internal class WidgetPicker(
             }
             row.addView(
                 icon,
-                LinearLayout.LayoutParams(Style.dp(activity, 28f), Style.dp(activity, 28f)),
+                LinearLayout.LayoutParams(Style.dp(activity, 28f), Style.dp(activity, 28f))
             )
             val app = Style.text(activity, entry.app, 17, Style.INK)
             app.typeface = Typeface.create("sans-serif-medium", 0)
@@ -219,7 +216,7 @@ internal class WidgetPicker(
         val preview = PreviewBox(activity, entry.provider)
         row.addView(
             preview,
-            LinearLayout.LayoutParams(Style.dp(activity, 142f), Style.dp(activity, 116f)),
+            LinearLayout.LayoutParams(Style.dp(activity, 142f), Style.dp(activity, 116f))
         )
         val labels = Style.col(activity)
         labels.setPadding(Style.dp(activity, 14f), 0, 0, 0)
@@ -272,13 +269,17 @@ internal class WidgetPicker(
             var drawable: Drawable? = null
             try {
                 drawable = provider.loadPreviewImage(c, c.resources.displayMetrics.densityDpi)
-            } catch (ignored: Exception) {}
+            } catch (ignored: Exception) {
+                // Try the provider icon when the preview cannot be loaded.
+            }
             if (drawable != null) {
                 mode = "image"
             } else {
                 try {
                     drawable = provider.loadIcon(c, c.resources.displayMetrics.densityDpi)
-                } catch (ignored: Exception) {}
+                } catch (ignored: Exception) {
+                    // Use the default activity icon below.
+                }
             }
             if (drawable == null) drawable = c.packageManager.defaultActivityIcon
             val image = ImageView(c)
@@ -298,7 +299,7 @@ internal class WidgetPicker(
             getChildAt(0)
                 .measure(
                     MeasureSpec.makeMeasureSpec(naturalW, MeasureSpec.EXACTLY),
-                    MeasureSpec.makeMeasureSpec(naturalH, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(naturalH, MeasureSpec.EXACTLY)
                 )
         }
 
@@ -311,9 +312,9 @@ internal class WidgetPicker(
             child.layout(0, 0, naturalW, naturalH)
             val scale =
                 min(
-                        (width / naturalW.toFloat()).toDouble(),
-                        (height / naturalH.toFloat()).toDouble(),
-                    )
+                    (width / naturalW.toFloat()).toDouble(),
+                    (height / naturalH.toFloat()).toDouble()
+                )
                     .toFloat()
             child.pivotX = 0f
             child.pivotY = 0f
@@ -323,12 +324,8 @@ internal class WidgetPicker(
             child.translationY = (height - naturalH * scale) / 2
         }
 
-        override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
-            return true
-        }
+        override fun onInterceptTouchEvent(event: MotionEvent): Boolean = true
 
-        override fun onTouchEvent(event: MotionEvent): Boolean {
-            return false
-        }
+        override fun onTouchEvent(event: MotionEvent): Boolean = false
     }
 }

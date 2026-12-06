@@ -13,13 +13,13 @@ import kotlin.math.abs
 internal class AlphabetRail(
     context: Context,
     private val jump: Scrub,
-    @JvmField val release: Runnable,
+    @JvmField val release: Runnable
 ) : View(context) {
     fun interface Scrub {
         fun position(slot: Int, coordinate: Float, y: Float, tap: Boolean): Int
     }
 
-    @JvmField var cancel = Runnable {}
+    @JvmField var cancel = Runnable { Unit }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private var selected = -1
@@ -70,11 +70,13 @@ internal class AlphabetRail(
                 select(downSlot)
                 return true
             }
+
             MotionEvent.ACTION_MOVE -> {
                 if (abs(y - downY) > touchSlop) dragging = true
                 if (dragging) drag(y)
                 return true
             }
+
             MotionEvent.ACTION_UP -> {
                 if (dragging || abs(y - downY) > touchSlop) {
                     drag(y)
@@ -84,7 +86,9 @@ internal class AlphabetRail(
                 }
                 release.run()
             }
+
             MotionEvent.ACTION_CANCEL -> cancel.run()
+
             else -> return true
         }
         parent.requestDisallowInterceptTouchEvent(false)
@@ -99,6 +103,7 @@ internal class AlphabetRail(
 
     companion object {
         const val LETTERS = "#ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
         @JvmField val LABELS = Array(LETTERS.length) { LETTERS.substring(it, it + 1) }
     }
 }
