@@ -48,34 +48,34 @@ class WidgetEditingInstrumentation : Instrumentation() {
             }
         val ids = mutableListOf<Int>()
         try {
-            runOnMainSync {
+            onMain {
                 store.stacks.clear()
                 home.pages.show(0, false)
                 home.setEditing(true)
             }
-            waitForIdleSync()
+            settle()
             fun visibleViews() =
                 WindowInspector.getGlobalWindowViews()
                     .flatMap { descendants(it) }
                     .filter { it.isShown }
             fun add() {
-                runOnMainSync {
+                onMain {
                     visibleViews().first { it.contentDescription == "Add widget" }.performClick()
                 }
-                waitForIdleSync()
+                settle()
             }
             add()
-            runOnMainSync {
+            onMain {
                 visibleViews()
                     .filterIsInstance<TextView>()
                     .first { it.text.toString().equals("Cancel", true) }
                     .performClick()
             }
-            waitForIdleSync()
+            settle()
             check(store.stacks.isEmpty()) { "Canceling the picker left a tile" }
             repeat(3) { index ->
                 add()
-                runOnMainSync {
+                onMain {
                     val list = visibleViews().filterIsInstance<ListView>().last()
                     val entry =
                         (0 until list.count).first {
@@ -84,9 +84,9 @@ class WidgetEditingInstrumentation : Instrumentation() {
                         }
                     list.performItemClick(list.getChildAt(0), entry, list.adapter.getItemId(entry))
                 }
-                waitForIdleSync()
+                settle()
                 check(store.stacks.size == index + 1)
-                runOnMainSync {
+                onMain {
                     val stack = store.stacks.last()
                     ids += stack.ids.single()
                     val size = WidgetSizing.preferred(home, provider)
@@ -99,14 +99,30 @@ class WidgetEditingInstrumentation : Instrumentation() {
                     store.save()
                     home.renderLayout()
                 }
-                waitForIdleSync()
+                settle()
             }
             check(store.stacks.size == 3 && ids.distinct().size == 3)
             fun tile(index: Int) = grid.findViewWithTag<ViewGroup>(store.stacks[index])
             fun middle(view: View): Point {
-                val at = IntArray(2)
-                view.getLocationOnScreen(at)
-                return Point(at[0] + view.width / 2, at[1] + view.height / 2)
+                val point = Point()
+                val deadline = SystemClock.uptimeMillis() + 5000
+                do {
+                    onMain {
+                        if (
+                            view.isLaidOut &&
+                                view.isAttachedToWindow &&
+                                view.width > 0 &&
+                                view.height > 0
+                        ) {
+                            val at = IntArray(2)
+                            view.getLocationOnScreen(at)
+                            point.set(at[0] + view.width / 2, at[1] + view.height / 2)
+                        }
+                    }
+                    if (point.x > 0 && point.y > 0) return point
+                    settle()
+                } while (SystemClock.uptimeMillis() < deadline)
+                error("Widget control was never laid out: ${view.contentDescription}")
             }
             val handle = tile(2).getChildAt(tile(2).childCount - 1)
             val corner = middle(handle)
@@ -119,8 +135,8 @@ class WidgetEditingInstrumentation : Instrumentation() {
             drag(middle(tile(1)), middle(tile(0)), true)
             val stack = store.stacks.single()
             check(stack.ids == listOf(ids[1], ids[0], ids[2]))
-            runOnMainSync { home.widgets.openMemberEditor(stack) }
-            waitForIdleSync()
+            onMain { home.widgets.openMemberEditor(stack) }
+            settle()
             val editor = tile(0)
             fun labels(v: View): List<View> =
                 if (v.contentDescription?.startsWith("Show or drag") == true) listOf(v)
@@ -151,11 +167,27 @@ class WidgetEditingInstrumentation : Instrumentation() {
                     document
             )
         } finally {
-            runOnMainSync {
+            onMain {
                 for (id in ids) home.widgets.host.deleteAppWidgetId(id)
                 home.finish()
             }
         }
+    }
+
+    private fun onMain(action: () -> Unit) {
+        var result: Result<Unit>? = null
+        runOnMainSync { result = runCatching(action) }
+        checkNotNull(result).getOrThrow()
+    }
+
+    private fun settle() {
+        // The editor animates continuously. Synchronize with two rendered frames.
+        val ready = java.util.concurrent.CountDownLatch(1)
+        onMain {
+            val view = WindowInspector.getGlobalWindowViews().first()
+            view.postOnAnimation { view.postOnAnimation { ready.countDown() } }
+        }
+        check(ready.await(5, java.util.concurrent.TimeUnit.SECONDS)) { "Editor did not draw" }
     }
 
     private fun descendants(view: View): List<View> = buildList {
@@ -165,6 +197,7 @@ class WidgetEditingInstrumentation : Instrumentation() {
     }
 
     private fun drag(from: Point, to: Point, hold: Boolean) {
+        android.util.Log.i("WidgetEditingTest", "Drag $from to $to, held=$hold")
         val down = SystemClock.uptimeMillis()
         fun send(action: Int, x: Int, y: Int) {
             val event =
@@ -194,6 +227,6 @@ class WidgetEditingInstrumentation : Instrumentation() {
             SystemClock.sleep(20)
         }
         send(MotionEvent.ACTION_UP, to.x, to.y)
-        waitForIdleSync()
+        settle()
     }
 }

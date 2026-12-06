@@ -66,6 +66,8 @@ internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGrou
         val scroll = if (parent is WidgetScroll) parent as WidgetScroll else null
         val y = scroll?.scrollY ?: 0
         val ticket = ++renderGeneration
+        // A ViewGroup retains disappearing children until their legacy animation ends.
+        for (index in 0 until childCount) getChildAt(index).clearAnimation()
         removeAllViews()
         rows = HomeStore.HOME_ROWS
         // Empty placements retain their cells in both modes, even without a normal tile.

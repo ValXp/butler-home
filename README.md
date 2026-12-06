@@ -134,10 +134,14 @@ kotlinc -classpath "$json:$sdk" "$src/BoxBlur.kt" "$src/LensImage.kt" "$src/Samp
 kotlin -classpath "build/test/settings.jar:$json:$sdk" dev.butlerhome.launcher.SettingsBackupTestKt
 ```
 
-## Widget scrolling test
+## Widget gesture tests
 
-Build the isolated gesture test, sign it with a test key, and run it on a lab
-device. The test dispatches touch events inside its own process.
+Build the test launcher, sign it with a test key, and run it on an unlocked lab
+device with a home-screen widget that needs no configuration. The scrolling
+test checks page, list, and stack swipes. The editing test opens the picker,
+binds real widgets, resizes and stacks them, rearranges stack members, and
+checks that the edited layout survives a settings round trip. Both use a
+separate test package.
 
 ```sh
 python3 tests/build_widget_scroll_fixture.py
