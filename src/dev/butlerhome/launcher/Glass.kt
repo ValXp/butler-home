@@ -18,8 +18,15 @@ internal class Glass(private val context: Context) {
     private val surfaces = ArrayList<WeakReference<LiquidGlass>>()
     private val windows = ArrayList<WindowMaterial>()
     private val imageWorker = Executors.newSingleThreadExecutor()
-    private var frost = prefs.getInt("frost", 55).coerceIn(0, 100)
-    private var curvature = prefs.getInt("curvature", DEFAULT_CURVATURE).coerceIn(0, 100)
+    var tuning = GlassTuning { prefs.getInt(it.key, it.initial) }
+        private set
+
+    private val frost
+        get() = tuning[GlassControl.FROST]
+
+    private val curvature
+        get() = tuning[GlassControl.CURVATURE]
+
     private var backdrop: LensImage? = null
     private var backdropW = 0
     private var backdropH = 0
@@ -73,7 +80,31 @@ internal class Glass(private val context: Context) {
 
     fun hasBackdrop() = backdrop != null
 
-    fun persist() = prefs.edit().putInt("frost", frost).putInt("curvature", curvature).commit()
+    private fun editor() =
+        prefs.edit().also { editor ->
+            for (control in GlassControl.entries) editor.putInt(control.key, tuning[control])
+        }
+
+    fun persist() = editor().commit()
+
+    fun adjust(control: GlassControl, value: Int) {
+        if (tuning[control] == value) return
+        applyTuning(GlassTuning { if (it == control) value else tuning[it] })
+    }
+
+    fun reset() = applyTuning(GlassTuning())
+
+    private fun applyTuning(value: GlassTuning) {
+        val frostChanged = frost != value[GlassControl.FROST]
+        tuning = value
+        editor().apply()
+        updateSurfaces {
+            it.tune(value)
+            it.curvature(curvature)
+            if (frostChanged) it.material(frost, false)
+        }
+        if (frostChanged) windows.forEach { it.update() }
+    }
 
     private inline fun updateSurfaces(update: (LiquidGlass) -> Unit) {
         val refs = surfaces.iterator()
@@ -83,15 +114,12 @@ internal class Glass(private val context: Context) {
         }
     }
 
-    fun setCurvature(value: Int) {
-        curvature = value.coerceIn(0, 100)
-        prefs.edit().putInt("curvature", curvature).apply()
-        updateSurfaces { it.curvature(curvature) }
-    }
+    fun setCurvature(value: Int) = adjust(GlassControl.CURVATURE, value)
 
     fun surface(radius: Int, kind: Int): LiquidGlass {
         surfaces.removeIf { it.get() == null }
         return LiquidGlass(context, radius, kind).also {
+            it.tune(tuning)
             it.material(frost, false)
             it.curvature(curvature)
             it.backdrop(backdrop, backdropW, backdropH)
@@ -99,16 +127,7 @@ internal class Glass(private val context: Context) {
         }
     }
 
-    fun setFrost(value: Int) {
-        val amount = value.coerceIn(0, 100)
-        if (frost == amount) return
-        frost = amount
-        prefs.edit().putInt("frost", frost).apply()
-        updateSurfaces { it.material(frost, false) }
-        for (window in windows) {
-            window.update()
-        }
-    }
+    fun setFrost(value: Int) = adjust(GlassControl.FROST, value)
 
     fun prepare(dialog: AlertDialog) {
         WindowMaterial(checkNotNull(dialog.window), LiquidGlass.PANEL, 32, true)

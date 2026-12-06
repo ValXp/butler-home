@@ -9,11 +9,28 @@ internet connection is required.
 
 ## Install or switch back
 
-On your phone, download the signed APK from this repository’s Releases page.
+On your phone, download the signed APK from the [latest release](https://github.com/ValXp/butler-home/releases/latest).
 Open it and, if Android asks, allow that browser or file manager to install the
 app. Open Butler Home, hold empty space, and select **⋯ → Use as home**.
 To switch back, choose your previous launcher under **Settings → Apps →
 Default apps → Home app**. The exact wording varies by phone.
+
+## Adjust the glass
+
+Hold empty space, then open **⋯ → Glass appearance**. With a wallpaper folder
+selected on Android 13 or newer, the dock, app drawer, and search pill sample
+the picture behind them. Changes apply as you move the sliders.
+
+- Adjust frostiness, curvature, refraction width, corner roundness, color separation,
+  and wallpaper magnification, brightness, and saturation.
+- Choose the tint strength and its red, green, and blue levels.
+- Set the highlight strength and direction, ambient and opposite-edge lighting,
+  highlight line width, and inner glow strength and width.
+- Set the dock opacity separately from the drawer and search pill.
+
+**Reset to defaults** restores just the glass controls. Settings backups include
+every control. Older backups keep their saved frostiness and curvature and use
+the defaults for the newer controls.
 
 ## Back up or restore your home screen
 
@@ -100,7 +117,7 @@ sdk="$ANDROID_HOME/platforms/android-36/android.jar"
 json=/usr/share/java/com.android.json.jar
 src=src/dev/butlerhome/launcher
 mkdir -p build/test
-kotlinc -classpath "$json:$sdk" "$src/HomeSettings.kt" "$src/HomeStore.kt" "$src/SettingsBackup.kt" "$src/RestoredWidgets.kt" \
+kotlinc -classpath "$json:$sdk" "$src/BoxBlur.kt" "$src/LensImage.kt" "$src/SampledLens.kt" "$src/HomeSettings.kt" "$src/HomeStore.kt" "$src/SettingsBackup.kt" "$src/RestoredWidgets.kt" \
   tests/SettingsBackupTest.kt -d build/test/settings.jar
 kotlin -classpath "build/test/settings.jar:$json:$sdk" dev.butlerhome.launcher.SettingsBackupTestKt
 ```

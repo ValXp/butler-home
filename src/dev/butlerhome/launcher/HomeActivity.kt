@@ -70,6 +70,7 @@ import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
+import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.SeekBar.OnSeekBarChangeListener
 import android.widget.TextView
@@ -87,7 +88,6 @@ import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
-import java.util.function.IntConsumer
 import kotlin.concurrent.Volatile
 import kotlin.math.abs
 import kotlin.math.max
@@ -2092,18 +2092,29 @@ internal class HomeActivity : Activity() {
                 }
             )
         }
-        Style.gap(body, 24)
-        appearanceSlider(body, "Frostiness", glass.frost(), "Clear", "Frosted") { value: Int ->
-            glass.setFrost(value)
-        }
-        Style.gap(body, 12)
-        appearanceSlider(body, "Curvature", glass.curvature(), "Flat", "Strong") { value: Int ->
-            glass.setCurvature(value)
-        }
+        val sliders =
+            GlassControl.entries.associateWith { control ->
+                val section =
+                    when (control) {
+                        GlassControl.FROST -> "Lens"
+                        GlassControl.BRIGHTNESS -> "Wallpaper color"
+                        GlassControl.TINT -> "Glass tint"
+                        GlassControl.SHINE -> "Edge lighting"
+                        GlassControl.DOCK_OPACITY -> "Surface opacity"
+                        else -> null
+                    }
+                if (section != null) {
+                    Style.gap(body, 20)
+                    body.addView(Style.title(this, section, 20))
+                }
+                appearanceSlider(body, control)
+            }
+        val scroll = ScrollView(this).apply { addView(body) }
         val dialog =
             Glass.Builder(this)
                 .setTitle("Glass appearance")
-                .setView(body)
+                .setView(scroll)
+                .setNeutralButton("Reset to defaults", null)
                 .setPositiveButton("Done", null)
                 .create()
         appearanceDialog = dialog
@@ -2114,38 +2125,33 @@ internal class HomeActivity : Activity() {
             }
         )
         dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+            glass.reset()
+            sliders.forEach { (control, slider) -> slider.progress = control.initial }
+            saveAppearance()
+        }
     }
 
-    private fun appearanceSlider(
-        body: LinearLayout,
-        name: String,
-        initial: Int,
-        low: String,
-        high: String,
-        apply: IntConsumer,
-    ) {
-        val value = Style.title(this, "$name · $initial%", 18)
+    private fun appearanceSlider(body: LinearLayout, control: GlassControl): SeekBar {
+        fun label(n: Int) = "${control.label} · $n${control.unit}"
+        val initial = glass.tuning[control]
+        val value = Style.title(this, label(initial), 18)
         body.addView(value)
         val slider = SeekBar(this)
-        slider.max = 100
+        slider.min = control.minimum
+        slider.max = control.maximum
         slider.progress = initial
-        slider.contentDescription = "Glass " + name.lowercase()
+        slider.contentDescription = "Glass " + control.label.lowercase()
+        slider.stateDescription = "$initial${control.unit}"
         slider.progressTintList = ColorStateList.valueOf(Style.INK)
         slider.thumbTintList = ColorStateList.valueOf(Style.INK)
         body.addView(slider, LinearLayout.LayoutParams(-1, Style.dp(this, 56f)))
-        val ends = Style.row(this)
-        val clear = Style.text(this, low, 14, Style.MUTED)
-        val frosted = Style.text(this, high, 14, Style.MUTED)
-        frosted.gravity = Gravity.RIGHT
-        ends.addView(clear, LinearLayout.LayoutParams(0, -2, 1f))
-        ends.addView(frosted, LinearLayout.LayoutParams(0, -2, 1f))
-        body.addView(ends)
         slider.setOnSeekBarChangeListener(
             object : OnSeekBarChangeListener {
                 override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
-                    apply.accept(progress)
-                    value.text = "$name · $progress%"
-                    bar.stateDescription = "$progress percent"
+                    glass.adjust(control, progress)
+                    value.text = label(progress)
+                    bar.stateDescription = "$progress${control.unit}"
                 }
 
                 override fun onStartTrackingTouch(bar: SeekBar) {}
@@ -2155,6 +2161,7 @@ internal class HomeActivity : Activity() {
                 }
             }
         )
+        return slider
     }
 
     private fun saveAppearance() {

@@ -71,9 +71,12 @@ internal object SettingsBackup {
             .put("hiddenApps", JSONArray(hidden))
             .put(
                 "glass",
-                JSONObject()
-                    .put("frost", values["frost"] ?: 55)
-                    .put("curvature", values["curvature"] ?: 35),
+                JSONObject().apply {
+                    for (control in GlassControl.entries) put(
+                        control.key,
+                        values[control.key] ?: control.initial,
+                    )
+                },
             )
             .put(
                 "wallpaper",
@@ -123,7 +126,14 @@ internal object SettingsBackup {
             "Invalid dock size"
         }
         val glass = root.getJSONObject("glass")
-        for (key in listOf("frost", "curvature")) values[key] = glass.integer(key, 0..100)
+        for (control in GlassControl.entries) {
+            // Version 1 originally required only frost and curvature.
+            val required = control == GlassControl.FROST || control == GlassControl.CURVATURE
+            values[control.key] =
+                if (required || glass.has(control.key)) {
+                    glass.integer(control.key, control.minimum..control.maximum)
+                } else control.initial
+        }
         val wallpaper = root.getJSONObject("wallpaper")
         wallpaper.integer("intervalMinutes", intervalMinutes..intervalMinutes)
         for ((field, key) in listOf("folder" to "tree", "lastImage" to "source")) {

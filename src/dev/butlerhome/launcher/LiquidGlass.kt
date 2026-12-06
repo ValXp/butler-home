@@ -20,7 +20,18 @@ import kotlin.math.roundToInt
 /** Samples the supplied wallpaper for dock and drawer surfaces. Other surfaces use gradients. */
 internal class LiquidGlass(context: Context, radius: Int, private val kind: Int) : Drawable() {
     private val density = context.resources.displayMetrics.density
-    private val corner = radius * density
+    private val baseCorner = radius * density
+    private var tuning = GlassTuning()
+    private val corner
+        get() = baseCorner * if (optical) tuning.fraction(GlassControl.ROUNDNESS) else 1f
+
+    fun tune(value: GlassTuning) {
+        if (!optical || tuning === value) return
+        tuning = value
+        rebuild()
+        invalidateSelf()
+    }
+
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val lens = RectF()
     private val clip = Path()
@@ -90,8 +101,26 @@ internal class LiquidGlass(context: Context, radius: Int, private val kind: Int)
                 kind == CONTROL -> (if (blurred) 82 else 100) + 45 * fraction
                 else -> (if (blurred) 148 else 194) + 45 * fraction
             }.roundToInt()
-        val tint = if (optical) 0xe8edf2 else 0x20232a
-        fun tinted(a: Int) = (a.coerceAtMost(255) shl 24) or tint
+        val tint =
+            if (optical)
+                android.graphics.Color.rgb(
+                    (255 * tuning.fraction(GlassControl.RED)).roundToInt(),
+                    (255 * tuning.fraction(GlassControl.GREEN)).roundToInt(),
+                    (255 * tuning.fraction(GlassControl.BLUE)).roundToInt(),
+                )
+            else 0x20232a
+        val opacityControl =
+            if (kind == DRAWER) GlassControl.DRAWER_OPACITY else GlassControl.DOCK_OPACITY
+        val surfaceScale =
+            if (optical) tuning[opacityControl].toFloat() / opacityControl.initial else 1f
+        fun tinted(a: Int): Int {
+            val adjusted =
+                if (optical) {
+                    val strength = tuning.fraction(GlassControl.TINT) * 2
+                    if (strength <= 1) a * strength else a + (255 - a) * (strength - 1)
+                } else a.toFloat()
+            return ((adjusted * surfaceScale).roundToInt().coerceIn(0, 255) shl 24) or tint
+        }
         body =
             LinearGradient(
                 0f,
@@ -130,6 +159,15 @@ internal class LiquidGlass(context: Context, radius: Int, private val kind: Int)
         paint.style = Paint.Style.FILL
         paint.shader = body
         canvas.drawRoundRect(lens, corner, corner, paint)
+        if (optical) {
+            val control =
+                if (kind == DRAWER) GlassControl.DRAWER_OPACITY else GlassControl.DOCK_OPACITY
+            paint.alpha =
+                (opacity * tuning[control].toFloat() / control.initial *
+                        tuning[GlassControl.SHINE] / GlassControl.SHINE.initial)
+                    .roundToInt()
+                    .coerceIn(0, 255)
+        }
         canvas.save()
         canvas.clipPath(clip)
         paint.shader = sheen
@@ -142,6 +180,12 @@ internal class LiquidGlass(context: Context, radius: Int, private val kind: Int)
         paint.shader = null
     }
 
+    private val surfaceOpacity
+        get() =
+            tuning.fraction(
+                if (kind == DRAWER) GlassControl.DRAWER_OPACITY else GlassControl.DOCK_OPACITY
+            )
+
     private fun drawBackdrop(canvas: Canvas): Boolean {
         val current = sampled ?: return false
         if (!optical) return false
@@ -153,7 +197,7 @@ internal class LiquidGlass(context: Context, radius: Int, private val kind: Int)
         }
         if (target !is View) return false
         target.getLocationOnScreen(origin)
-        val alpha = if (kind == DRAWER) (opacity * .63f).roundToInt() else opacity
+        val alpha = (opacity * surfaceOpacity).roundToInt()
         val old = previous
         if (
             old != null && mix < 1f && canvas.isHardwareAccelerated && Build.VERSION.SDK_INT >= 33
@@ -182,6 +226,7 @@ internal class LiquidGlass(context: Context, radius: Int, private val kind: Int)
             screenW,
             screenH,
             alpha,
+            tuning,
         )
 
     override fun getOutline(outline: Outline) {

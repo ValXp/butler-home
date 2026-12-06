@@ -9,6 +9,53 @@ import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
 
+/** Stored values use the units shown by the appearance editor and backup document. */
+internal enum class GlassControl(
+  val key: String,
+  val label: String,
+  val initial: Int,
+  val maximum: Int = 100,
+  val unit: String = "%",
+) {
+  FROST("frost", "Frostiness", 55),
+  CURVATURE("curvature", "Curvature", 35),
+  DEPTH("bevelWidth", "Refraction width", 40, 160, " dp"),
+  ROUNDNESS("cornerScale", "Corner roundness", 100, 200),
+  DISPERSION("dispersion", "Color separation", 20),
+  ZOOM("lensZoom", "Wallpaper magnification", 100, 200),
+  BRIGHTNESS("lensBrightness", "Wallpaper brightness", 100, 200),
+  SATURATION("lensSaturation", "Wallpaper saturation", 100, 200),
+  TINT("tintStrength", "Tint strength", 50),
+  RED("tintRed", "Red tint", 91),
+  GREEN("tintGreen", "Green tint", 94),
+  BLUE("tintBlue", "Blue tint", 97),
+  SHINE("highlightStrength", "Highlight strength", 20),
+  ANGLE("lightAngle", "Light direction", 225, 359, "°"),
+  AMBIENT("ambientLight", "Ambient highlight", 30),
+  FILL("fillLight", "Opposite-edge highlight", 60),
+  RIM("rimWidth", "Highlight line width", 1, 12, " dp"),
+  GLOW("glowStrength", "Inner glow strength", 45),
+  GLOW_WIDTH("glowWidth", "Inner glow width", 4, 40, " dp"),
+  DOCK_OPACITY("dockGlassOpacity", "Dock glass opacity", 100),
+  DRAWER_OPACITY("drawerGlassOpacity", "Drawer and search glass opacity", 63);
+
+  val minimum: Int
+    get() = if (this == ZOOM) 25 else 0
+}
+
+/** An immutable snapshot can be shared by all current surfaces, including wallpaper fades. */
+internal class GlassTuning(read: (GlassControl) -> Int = { it.initial }) {
+  private val values =
+    IntArray(GlassControl.entries.size) { i ->
+      val control = GlassControl.entries[i]
+      read(control).coerceIn(control.minimum, control.maximum)
+    }
+
+  operator fun get(control: GlassControl) = values[control.ordinal]
+
+  fun fraction(control: GlassControl) = get(control) / 100f
+}
+
 /** Glisse's media lens, using the launcher's sharp and frosted wallpaper images. */
 internal class SampledLens {
   private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -28,6 +75,7 @@ internal class SampledLens {
     screenW: Int,
     screenH: Int,
     alpha: Int,
+    tuning: GlassTuning,
   ): Boolean {
     if (
       Build.VERSION.SDK_INT < 33 ||
@@ -62,6 +110,39 @@ internal class SampledLens {
     lens.setFloatUniform("density", density)
     lens.setFloatUniform("curvature", curvature / 100f)
     lens.setFloatUniform("frost", frost / 100f)
+    lens.setFloatUniform(
+      "optics",
+      tuning[GlassControl.DEPTH].toFloat(),
+      tuning.fraction(GlassControl.DISPERSION),
+      tuning.fraction(GlassControl.ZOOM),
+      tuning.fraction(GlassControl.BRIGHTNESS),
+    )
+    lens.setFloatUniform("saturation", tuning.fraction(GlassControl.SATURATION))
+    lens.setFloatUniform(
+      "tint",
+      tuning.fraction(GlassControl.RED),
+      tuning.fraction(GlassControl.GREEN),
+      tuning.fraction(GlassControl.BLUE),
+      tuning.fraction(GlassControl.TINT),
+    )
+    val angle = Math.toRadians(tuning[GlassControl.ANGLE].toDouble())
+    lens.setFloatUniform(
+      "lightDirection",
+      kotlin.math.cos(angle).toFloat(),
+      kotlin.math.sin(angle).toFloat(),
+    )
+    lens.setFloatUniform(
+      "light",
+      tuning.fraction(GlassControl.SHINE),
+      tuning.fraction(GlassControl.AMBIENT),
+      tuning.fraction(GlassControl.FILL),
+      tuning.fraction(GlassControl.GLOW),
+    )
+    lens.setFloatUniform(
+      "widths",
+      tuning[GlassControl.RIM] * density,
+      tuning[GlassControl.GLOW_WIDTH] * density,
+    )
     paint.alpha = alpha
     canvas.drawRoundRect(bounds, radius, radius, paint)
     return true
@@ -87,6 +168,12 @@ internal class SampledLens {
             uniform float density;
             uniform float curvature;
             uniform float frost;
+            uniform float4 optics;
+            uniform float saturation;
+            uniform float4 tint;
+            uniform float2 lightDirection;
+            uniform float4 light;
+            uniform float2 widths;
 
             half3 wallpaper(float2 point) {
                 if (frost <= 0.0) return scene.eval(point * imageScale).rgb;
@@ -100,7 +187,7 @@ internal class SampledLens {
                 float2 local = point - (box.xy + halfSize);
                 float2 corner = abs(local) - halfSize + radius;
                 float edge = length(max(corner, 0.0)) + min(max(corner.x, corner.y), 0.0) - radius;
-                float depth = min(40.0 * density, min(halfSize.x, halfSize.y));
+                float depth = min(optics.x * density, min(halfSize.x, halfSize.y));
                 float2 turn = abs(local) - halfSize + min(max(radius, depth), min(halfSize.x, halfSize.y));
                 float2 outward = min(turn.x, turn.y) > 0.0 ? sign(local) * normalize(turn)
                     : turn.x > turn.y ? float2(sign(local.x), 0.0) : float2(0.0, sign(local.y));
@@ -108,12 +195,14 @@ internal class SampledLens {
                 float x = clamp(-edge / max(depth, 0.001), 0.0, 1.0);
                 // The ideal bevel has an infinite slope at the rim. Extend its tangent
                 // over the outer tenth so all seven rays still move forward at full bend.
-                float t = max(x, 0.1);
+                float slope = curvature * 0.32 * (1.0 + optics.y) * optics.z;
+                float tangent = max(0.1, 1.0 - inversesqrt(1.0 + 1.01 * slope * slope));
+                float t = max(x, tangent);
                 float arc = sqrt((2.0 - t) * t);
                 float bevel = 1.0 - arc + (t - x) * (1.0 - t) / arc;
                 float pull = curvature * depth * 0.32 * bevel;
-                float2 base = point + origin - outward * pull;
-                float2 spread = outward * pull * 0.2;
+                float2 base = point + origin + local * (1.0 / optics.z - 1.0) - outward * pull;
+                float2 spread = outward * pull * optics.y;
                 half3 color = wallpaper(base);
                 if (dot(spread, spread) >= 0.04) {
                     half3 a = wallpaper(base + spread);
@@ -127,12 +216,18 @@ internal class SampledLens {
                                   (e.b + 2.0*f.b + 3.0*g.b) / 6.0);
                 }
 
-                color = mix(color, half3(0.91, 0.94, 0.97), half(0.035 + frost * 0.19));
-                float line = clamp(1.0 + edge / density, 0.0, 1.0);
-                float glow = clamp(1.0 + edge / (4.0 * density), 0.0, 1.0);
-                float facing = dot(outward, float2(-0.7071, -0.7071));
-                float shine = 0.2 * (0.3 + 0.7 * max(facing, -0.6 * facing))
-                              * max(line * line, 0.45 * glow * glow);
+                color = min(color * half(optics.w), half3(1.0));
+                half grey = dot(color, half3(0.2126, 0.7152, 0.0722));
+                color = clamp(mix(half3(grey), color, half(saturation)), 0.0, 1.0);
+                float baseTint = 0.035 + frost * 0.19;
+                float tintAlpha = tint.w <= 0.5 ? baseTint * (2.0 * tint.w)
+                    : mix(baseTint, 1.0, 2.0 * tint.w - 1.0);
+                color = mix(color, half3(tint.rgb), half(tintAlpha));
+                float line = widths.x > 0.0 ? clamp(1.0 + edge / max(widths.x, 0.001), 0.0, 1.0) : 0.0;
+                float glow = widths.y > 0.0 ? clamp(1.0 + edge / max(widths.y, 0.001), 0.0, 1.0) : 0.0;
+                float facing = dot(outward, lightDirection);
+                float shine = light.x * mix(light.y, 1.0, max(facing, -light.z * facing))
+                              * max(line * line, light.w * glow * glow);
                 return half4(mix(color, half3(1.0), half(shine)), 1.0);
             }
         """

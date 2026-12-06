@@ -4,6 +4,7 @@ import android.content.SharedPreferences
 import java.io.File
 import java.lang.reflect.Proxy
 import org.json.JSONArray
+import org.json.JSONObject
 
 /** Runs the Android JSON codec and the same staged preference writes used by Home. */
 fun main() {
@@ -22,6 +23,10 @@ fun main() {
     layout["schema"] = 3
     layout["pendingId"] = 99
     disk.values("drawer")["hidden"] = setOf("hidden.app/.One", "hidden.app/.Two")
+    for (control in GlassControl.entries) {
+        disk.values("appearance")[control.key] =
+            if (control.initial == control.maximum) control.minimum else control.maximum
+    }
     disk.values("appearance").putAll(mapOf("curvature" to 78, "frost" to 12))
     disk
         .values("wallpaper_rotation")
@@ -43,6 +48,17 @@ fun main() {
         settings.replace(SettingsBackup.decode(document, settings.installId(), ids))
     HomeStore(settings.preferences("layout")) // Exercise the launcher’s normal load and save path.
     val original = export()
+    val legacy = JSONObject(original)
+    val legacyGlass = legacy.getJSONObject("glass")
+    for (control in GlassControl.entries.drop(2)) legacyGlass.remove(control.key)
+    val legacyValues = SettingsBackup.decode(legacy.toString(), settings.installId(), ids)
+    for (control in GlassControl.entries.drop(2)) check(legacyValues[control.key] == control.initial)
+    check(legacyValues["frost"] == 12 && legacyValues["curvature"] == 78)
+    for (control in GlassControl.entries) {
+        val invalid = JSONObject(original)
+        invalid.getJSONObject("glass").put(control.key, control.maximum + 1)
+        check(runCatching { restore(invalid.toString()) }.isFailure)
+    }
     val file = File.createTempFile("home-settings", ".json").also { it.deleteOnExit() }
     SettingsBackup.write(file.outputStream(), original)
     val expected = settings.snapshot() - setOf("pendingId", "file")
