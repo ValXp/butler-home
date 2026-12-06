@@ -4,7 +4,6 @@ import android.Manifest
 import android.app.KeyguardManager
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
-import android.content.DialogInterface
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
@@ -50,46 +49,16 @@ internal class WidgetWeatherLocation(
         return home.checkSelfPermission(COARSE) == PackageManager.PERMISSION_GRANTED
     }
 
-    fun settings() {
-        if (allowed()) {
-            val enabled = locations != null && locations.isLocationEnabled
-            val message =
-                if (enabled) {
-                    "The forecast uses your approximate location when the Widgets page is visible."
-                } else {
-                    "Android location is off. Weather uses a saved forecast until a location is available."
-                }
-            Glass.Builder(home)
-                .setTitle("Weather location")
-                .setMessage(message)
-                .setPositiveButton("Done", null)
-                .show()
-            return
+    fun needsPermission() = CompanionConfig.ENABLED && !allowed()
+
+    fun requestFromSettings() {
+        if (!needsPermission()) return
+        if (preferences.getBoolean("asked", false) && !home.shouldShowRequestPermissionRationale(COARSE)) {
+            home.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", home.packageName, null)))
+        } else {
+            home.requestPermissions(arrayOf(COARSE), REQUEST_PERMISSION)
         }
-        val blocked =
-            preferences.getBoolean("asked", false) &&
-                !home.shouldShowRequestPermissionRationale(COARSE)
-        Glass.Builder(home)
-            .setTitle("Weather location")
-            .setMessage(
-                "Use your approximate location to get the forecast from Open-Meteo when you open Widgets."
-            )
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton(if (blocked) "App permissions" else "Continue") {
-                dialog: DialogInterface?,
-                which: Int ->
-                if (blocked) {
-                    home.startActivity(
-                        Intent(
-                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            Uri.fromParts("package", home.packageName, null),
-                        )
-                    )
-                } else {
-                    home.requestPermissions(arrayOf(COARSE), REQUEST_PERMISSION)
-                }
-            }
-            .show()
     }
 
     fun permissionResult(results: IntArray) {

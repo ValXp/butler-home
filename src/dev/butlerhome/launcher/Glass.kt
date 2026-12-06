@@ -18,8 +18,9 @@ internal class Glass(private val context: Context) {
     private val surfaces = ArrayList<WeakReference<LiquidGlass>>()
     private val windows = ArrayList<WindowMaterial>()
     private val imageWorker = Executors.newSingleThreadExecutor()
-    var tuning = GlassTuning { prefs.getInt(it.key, it.initial) }
+    var level = GlassAppearance.saved(prefs.all)
         private set
+    private var tuning = GlassAppearance.tuning(level)
 
     private val frost
         get() = tuning[GlassControl.FROST]
@@ -80,24 +81,17 @@ internal class Glass(private val context: Context) {
 
     fun hasBackdrop() = backdrop != null
 
-    private fun editor() =
-        prefs.edit().also { editor ->
-            for (control in GlassControl.entries) editor.putInt(control.key, tuning[control])
-        }
-
-    fun persist() = editor().commit()
-
-    fun adjust(control: GlassControl, value: Int) {
-        if (tuning[control] == value) return
-        applyTuning(GlassTuning { if (it == control) value else tuning[it] })
+    fun setTintLevel(value: Int) {
+        val next = value.coerceIn(0, 100)
+        if (level == next) return
+        level = next
+        applyTuning(GlassAppearance.tuning(level))
+        prefs.edit().putInt(GlassAppearance.KEY, level).apply()
     }
-
-    fun reset() = applyTuning(GlassTuning())
 
     private fun applyTuning(value: GlassTuning) {
         val frostChanged = frost != value[GlassControl.FROST]
         tuning = value
-        editor().apply()
         updateSurfaces {
             it.tune(value)
             (it.callback as? View)?.invalidateOutline()
@@ -115,8 +109,6 @@ internal class Glass(private val context: Context) {
         }
     }
 
-    fun setCurvature(value: Int) = adjust(GlassControl.CURVATURE, value)
-
     fun surface(radius: Int, opacityControl: GlassControl = GlassControl.DOCK_OPACITY): LiquidGlass {
         surfaces.removeIf { it.get() == null }
         return LiquidGlass(context, radius, opacityControl).also {
@@ -127,8 +119,6 @@ internal class Glass(private val context: Context) {
             surfaces.add(WeakReference(it))
         }
     }
-
-    fun setFrost(value: Int) = adjust(GlassControl.FROST, value)
 
     fun dialogSurface() = surface(28, GlassControl.DRAWER_OPACITY).apply { darkenForText = true }
 

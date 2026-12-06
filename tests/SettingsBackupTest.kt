@@ -23,11 +23,7 @@ fun main() {
     layout["schema"] = 3
     layout["pendingId"] = 99
     disk.values("drawer")["hidden"] = setOf("hidden.app/.One", "hidden.app/.Two")
-    for (control in GlassControl.entries) {
-        disk.values("appearance")[control.key] =
-            if (control.initial == control.maximum) control.minimum else control.maximum
-    }
-    disk.values("appearance").putAll(mapOf("curvature" to 78, "frost" to 12))
+    disk.values("appearance")[GlassAppearance.KEY] = 74
     disk
         .values("wallpaper_rotation")
         .putAll(
@@ -48,16 +44,29 @@ fun main() {
         settings.replace(SettingsBackup.decode(document, settings.installId(), ids))
     HomeStore(settings.preferences("layout")) // Exercise the launcher’s normal load and save path.
     val original = export()
-    val legacy = JSONObject(original)
-    val legacyGlass = legacy.getJSONObject("glass")
-    for (control in GlassControl.entries.drop(2)) legacyGlass.remove(control.key)
-    val legacyValues = SettingsBackup.decode(legacy.toString(), settings.installId(), ids)
-    for (control in GlassControl.entries.drop(2)) check(legacyValues[control.key] == control.initial)
-    check(legacyValues["frost"] == 12 && legacyValues["curvature"] == 78)
+    check(JSONObject(original).getJSONObject("glass").length() == 1)
+    val legacy = JSONObject(original).put("version", 1)
+    val legacyGlass = JSONObject().put("frost", 12).put("curvature", 78)
+    legacy.put("glass", legacyGlass)
+    fun importedTint() = SettingsBackup.decode(legacy.toString(), settings.installId(), ids)[GlassAppearance.KEY]
+    check(importedTint() == 12)
+    legacyGlass.put("tintStrength", 86)
+    check(importedTint() == 86)
     for (control in GlassControl.entries) {
-        val invalid = JSONObject(original)
+        val invalid = JSONObject(legacy.toString())
         invalid.getJSONObject("glass").put(control.key, control.maximum + 1)
         check(runCatching { restore(invalid.toString()) }.isFailure)
+    }
+    val folderKey = "folder:test"
+    legacy.put("version", 2).put("folders", JSONArray().put(JSONObject().put("id", folderKey)
+        .put("name", "Travel").put("members", legacy.getJSONArray("dock"))))
+    legacy.put("dock", JSONArray().put(folderKey))
+    val v2 = SettingsBackup.decode(legacy.toString(), settings.installId(), ids)
+    check(v2[GlassAppearance.KEY] == 86 && JSONArray(v2["folders"] as String).getJSONObject(0).getString("name") == "Travel")
+    for (level in listOf(0, 45, 100)) {
+        val tuning = GlassAppearance.tuning(level)
+        check(tuning[GlassControl.FROST] in 14..82)
+        if (level > 0) check(tuning[GlassControl.TINT] > GlassAppearance.tuning(0)[GlassControl.TINT])
     }
     val file = File.createTempFile("home-settings", ".json").also { it.deleteOnExit() }
     SettingsBackup.write(file.outputStream(), original)
@@ -114,10 +123,10 @@ fun main() {
 
     val invalid =
         listOf(
-            original.replace("\"version\": 1", "\"version\": 2"),
+            original.replace("\"version\": 3", "\"version\": 4"),
             original.replace("\"w\": 3", "\"w\": 9"),
             original.replace("\"id\": 42", "\"id\": 41"),
-            original.replace("\"frost\": 12", "\"frost\": false"),
+            original.replace("\"tintLevel\": 74", "\"tintLevel\": 101"),
             original + "junk",
             "{}",
         )

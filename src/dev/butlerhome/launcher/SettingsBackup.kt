@@ -62,7 +62,7 @@ internal object SettingsBackup {
         val hidden = (values["hidden"] as? Set<*>)?.map { it as String }?.sorted().orEmpty()
         return JSONObject()
             .put("format", format)
-            .put("version", if (jsonArray("folders").length() == 0) 1 else 2)
+            .put("version", 3)
             .put("folders", jsonArray("folders"))
             .put("installation", installation)
             .put("dock", jsonArray("dock"))
@@ -70,15 +70,7 @@ internal object SettingsBackup {
             .put("icons", jsonArray("icons"))
             .put("stacks", stacks)
             .put("hiddenApps", JSONArray(hidden))
-            .put(
-                "glass",
-                JSONObject().apply {
-                    for (control in GlassControl.entries) put(
-                        control.key,
-                        values[control.key] ?: control.initial,
-                    )
-                },
-            )
+            .put("glass", JSONObject().put("tintLevel", GlassAppearance.saved(values)))
             .put(
                 "wallpaper",
                 JSONObject()
@@ -104,12 +96,12 @@ internal object SettingsBackup {
         require(
             reader.nextClean() == '\u0000' &&
                 root.text("format") == format &&
-                root.integer("version", 1..2) in 1..2
+                root.integer("version", 1..3) in 1..3
         ) {
             "Unsupported settings backup"
         }
         val sameInstall = root.text("installation") == installation
-        val folders = if (root.getInt("version") == 2) root.getJSONArray("folders") else JSONArray()
+        val folders = if (root.getInt("version") >= 2) root.getJSONArray("folders") else JSONArray()
         if (root.getInt("version") == 2) require(folders.length() > 0)
         val folderIds = mutableSetOf<String>()
         val placedFolders = mutableSetOf<String>()
@@ -146,13 +138,16 @@ internal object SettingsBackup {
             "Invalid dock size"
         }
         val glass = root.getJSONObject("glass")
-        for (control in GlassControl.entries) {
-            // Version 1 originally required only frost and curvature.
-            val required = control == GlassControl.FROST || control == GlassControl.CURVATURE
-            values[control.key] =
-                if (required || glass.has(control.key)) {
-                    glass.integer(control.key, control.minimum..control.maximum)
-                } else control.initial
+        values[GlassAppearance.KEY] = if (root.getInt("version") == 3) {
+            glass.integer("tintLevel", 0..100)
+        } else {
+            val legacy = mutableMapOf<String, Int>()
+            for (control in GlassControl.entries) {
+                if (control == GlassControl.FROST || control == GlassControl.CURVATURE || glass.has(control.key)) {
+                    legacy[control.key] = glass.integer(control.key, control.minimum..control.maximum)
+                }
+            }
+            GlassAppearance.saved(legacy)
         }
         val wallpaper = root.getJSONObject("wallpaper")
         wallpaper.integer("intervalMinutes", intervalMinutes..intervalMinutes)

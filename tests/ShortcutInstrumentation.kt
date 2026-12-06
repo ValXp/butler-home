@@ -66,6 +66,32 @@ class ShortcutInstrumentation : Instrumentation() {
             }
             bitmap.recycle()
         }
+        fun checkOpening(trigger: View, anchor: View) {
+            val firstDraw = java.util.concurrent.CountDownLatch(1)
+            var startsAtIcon = false
+            onMain {
+                val icon = at(anchor)
+                trigger.performClick()
+                val grid = nodes().first { it.contentDescription == "Folder grid" }
+                grid.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+                    override fun onPreDraw(): Boolean {
+                        grid.viewTreeObserver.removeOnPreDrawListener(this)
+                        val top = IntArray(2)
+                        grid.getLocationOnScreen(top)
+                        val dx = top[0] + grid.width * grid.scaleX / 2 - icon.x
+                        val dy = top[1] + grid.height * grid.scaleY / 2 - icon.y
+                        startsAtIcon = grid.scaleX < .5f && kotlin.math.abs(dx) < anchor.width &&
+                            kotlin.math.abs(dy) < anchor.height
+                        firstDraw.countDown()
+                        return true
+                    }
+                })
+            }
+            check(firstDraw.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            if (android.animation.ValueAnimator.areAnimatorsEnabled()) check(startsAtIcon) { "Folder missed its launch icon" }
+            SystemClock.sleep(350)
+        }
+
         fun checkState(test: String, ok: Boolean) {
             check(ok) { "$test: dock=${store.dock}, home=${store.icons.map { it.component }}, folders=${store.folders.keys}" }
         }
@@ -103,10 +129,12 @@ class ShortcutInstrumentation : Instrumentation() {
             checkState("dock folder", store.folders.size == 1 && store.icons.isEmpty())
             val folderKey = store.dock.last()
             checkState("folder order", store.folders.getValue(folderKey).members == listOf(c,b))
-            onMain { slot(1).performClick() }
+            checkOpening(slot(1), (slot(1) as ViewGroup).getChildAt(0))
             settle()
+            onMain { nodes().first { it.contentDescription == "Rename folder" }.performClick() }
             val title = nodes().first { it.contentDescription == "Folder name" } as android.widget.EditText
             onMain { title.requestFocus(); title.setText("Travel"); nodes().first { it.contentDescription == "Close folder" }.performClick() }
+            SystemClock.sleep(330)
             settle()
             checkState("folder rename", store.folders.getValue(folderKey).name == "Travel")
             val doc = SettingsBackup.encode(settings.snapshot(), settings.installId()) { null }
@@ -118,13 +146,52 @@ class ShortcutInstrumentation : Instrumentation() {
             onMain { slot(1).performClick() }
             settle()
             snap("folder")
-            val member = nodes().filter { it.contentDescription != null && it.isLongClickable }.last()
-            drag(at(member)) { cell(1, 2) }
+            val overlay = nodes().filterIsInstance<FolderOverlay>().single()
+            fun member(id: String) = descendants(overlay).first { it.tag == id }
+            val panel = descendants(overlay).first { it.contentDescription == "Folder grid" }
+            val nameView = descendants(overlay).first { it.contentDescription == "Rename folder" }
+            check(panel.width == panel.height && at(nameView).y < at(panel, .5f, 0f).y)
+            drag(at(member(b))) { at(member(c)) }
+            checkState("reorder in folder", store.folders.getValue(folderKey).members == listOf(b,c))
+            drag(at(member(b))) { cell(1, 0) }
             checkState("extract and unwrap", store.folders.isEmpty() && store.dock == listOf(a,c) && store.icons.single().component == b)
-            drag(at(slot(0))) { cell(1, 2) }
+            drag(at(slot(0))) { cell(1, 0) }
             checkState("home folder", store.folders.size == 1 && store.dock == listOf(c))
-            drag(drawer(3)) { cell(1, 2) }
+            drag(drawer(3)) { cell(1, 0) }
             checkState("add to folder", store.folders.values.single().members.size == 3)
+            val homeFolder = store.folders.values.single()
+            onMain {
+                val list = nodes().filterIsInstance<ListView>().first()
+                val available = (0 until list.adapter.count).map {
+                    (list.adapter.getItem(it) as android.content.pm.LauncherActivityInfo).componentName.flattenToString()
+                }
+                homeFolder.members.addAll(available.filterNot { it in homeFolder.members }.take(10))
+                store.save()
+                home.renderLayout()
+            }
+            val homeTile = home.homeGrid.getChildAt(0) as ViewGroup
+            checkOpening(homeTile, (homeTile.getChildAt(0) as ViewGroup).getChildAt(0))
+            settle()
+            snap("home-folder")
+            val homePanel = nodes().first { it.contentDescription == "Folder grid" }
+            val pager = descendants(homePanel).filterIsInstance<android.widget.HorizontalScrollView>().single()
+            check(homeFolder.members.size > 9)
+            val left = at(pager, .12f, .5f)
+            val right = at(pager, .88f, .5f)
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(uiAutomation.executeShellCommand(
+                "input swipe ${right.x} ${right.y} ${left.x} ${left.y} 320"
+            )).use { it.readBytes() }
+            SystemClock.sleep(500)
+            check(kotlin.math.abs(pager.scrollX - pager.width) < 3) { "Folder did not page" }
+            snap("folder-page-two")
+            val secondPageItem = homeFolder.members[9]
+            val secondPageCell = descendants(homePanel).first { it.tag == secondPageItem }
+            drag(at(secondPageCell)) { at(slot(0), .96f) }
+            checkState("folder to dock", secondPageItem !in homeFolder.members && secondPageItem in store.dock)
+            if (secondPageItem != c) {
+                val extracted = (dock().getChildAt(0) as ViewGroup).findViewWithTag<ViewGroup>(secondPageItem)
+                onMain { descendants(extracted).first { it.contentDescription?.startsWith("Remove ") == true }.performClick() }
+            }
             drag(drawer(4)) { at(slot(0), .04f) }
             val first = store.dock[0]
             drag(at(slot(0))) { at(slot(1)) }
@@ -138,6 +205,28 @@ class ShortcutInstrumentation : Instrumentation() {
             onMain { nodes().first { it.contentDescription == "Launcher settings" }.performClick() }
             settle()
             snap("settings")
+            sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+            val reopened = startActivitySync(Intent(targetContext, HomeActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)) as HomeActivity
+            onMain { reopened.appearance() }
+            settle()
+            val slider = WindowInspector.getGlobalWindowViews().flatMap { descendants(it) }
+                .filterIsInstance<android.widget.SeekBar>().single()
+            fun tint(level: Int) {
+                val xy = at(slider, if (level == 0) .01f else .99f)
+                android.os.ParcelFileDescriptor.AutoCloseInputStream(uiAutomation.executeShellCommand(
+                    "input tap ${xy.x} ${xy.y}"
+                )).use { it.readBytes() }
+                settle()
+                check(reopened.glass.level == level)
+                val backup = SettingsBackup.encode(HomeSettings(home).snapshot(), settings.installId()) { null }
+                check(SettingsBackup.decode(backup, settings.installId(), emptyMap())[GlassAppearance.KEY] == level)
+            }
+            tint(0)
+            snap("glass-clear")
+            tint(100)
+            snap("glass-tinted")
+            onMain { reopened.finish() }
         } finally { onMain { home.finish() } }
     }
 

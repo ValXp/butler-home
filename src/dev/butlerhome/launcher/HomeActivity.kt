@@ -126,7 +126,7 @@ internal class HomeActivity : Activity() {
     private lateinit var widgetEditBar: LinearLayout
     private lateinit var editBar: LinearLayout
     private lateinit var dockScroll: HorizontalScrollView
-    private var folderOverlay: FrameLayout? = null
+    private var folderOverlay: FolderOverlay? = null
     private var dockPreview: List<String>? = null
     private var pendingDockOrder: List<String>? = null
     private val previewDockOrder = Runnable {
@@ -943,7 +943,7 @@ internal class HomeActivity : Activity() {
         return value
     }
 
-    private fun label(a: LauncherActivityInfo): String {
+    fun label(a: LauncherActivityInfo): String {
         return text(a).label
     }
 
@@ -1370,7 +1370,7 @@ internal class HomeActivity : Activity() {
         }
     }
 
-    private fun app(key: String?): LauncherActivityInfo? {
+    fun app(key: String?): LauncherActivityInfo? {
         for (a in apps) {
             if (id(a) == key) return a
         }
@@ -1404,13 +1404,13 @@ internal class HomeActivity : Activity() {
         return BitmapDrawable(resources, bitmap).constantState!!
     }
 
-    private fun icon(app: LauncherActivityInfo): Drawable {
+    fun icon(app: LauncherActivityInfo): Drawable {
         val key = id(app)
         val state = icons[key] ?: return PendingIcon(this, label(app))
         return state.newDrawable(resources).mutate()
     }
 
-    private fun defaultIcon(): Drawable {
+    fun defaultIcon(): Drawable {
         if (placeholderIcon == null) return PendingIcon(this, "?")
         return placeholderIcon!!.newDrawable(resources).mutate()
     }
@@ -1470,7 +1470,7 @@ internal class HomeActivity : Activity() {
         }
     }
 
-    private fun launch(a: LauncherActivityInfo?) {
+    fun launch(a: LauncherActivityInfo?) {
         if (a == null) {
             Style.toast(this, "This app is unavailable")
             return
@@ -1502,7 +1502,7 @@ internal class HomeActivity : Activity() {
         center.addView(label, LinearLayout.LayoutParams(-1, -2))
         tile.addView(center, FrameLayout.LayoutParams(-1, -1))
         tile.contentDescription = folder?.name ?: if (app == null) "Unavailable app" else label(app)
-        tile.setOnClickListener { v: View? -> if (folder != null) openFolder(item.component) else if (!editing) launch(app) }
+        tile.setOnClickListener { v: View? -> if (folder != null) openFolder(item.component, tile, center.getChildAt(0)) else if (!editing) launch(app) }
         tile.setOnLongClickListener { v: View ->
             beginMove(v, item)
             true
@@ -1527,7 +1527,7 @@ internal class HomeActivity : Activity() {
         return tile
     }
 
-    private fun beginAppDrag(source: View, item: DragItem): Boolean {
+    fun beginAppDrag(source: View, item: DragItem): Boolean {
         if (
             !source.startDragAndDrop(
                 ClipData.newPlainText("App", item.component),
@@ -1538,7 +1538,7 @@ internal class HomeActivity : Activity() {
         ) {
             return true
         }
-        closeFolder()
+        if (item.folder == null) closeFolder()
         editing = true
         if (item.placement == null) pages.show(1, false)
         main.post { this.renderLayout() }
@@ -1583,67 +1583,29 @@ internal class HomeActivity : Activity() {
     }
 
     private fun closeFolder() {
-        val overlay = folderOverlay ?: return
-        hideKeyboard()
-        root.removeView(overlay)
-        folderOverlay = null
+        folderOverlay?.close(false)
     }
 
-    private fun openFolder(key: String) {
+    private fun openFolder(key: String, tile: View, anchor: View) {
         val folder = store.folders[key] ?: return
         closeFolder()
-        val overlay = FrameLayout(this)
+        val behind = listOf(pages, editBar, widgetEditBar)
+        if (Build.VERSION.SDK_INT >= 31) {
+            val radius = Style.dp(this, 4f).toFloat()
+            val blur = android.graphics.RenderEffect.createBlurEffect(radius, radius, android.graphics.Shader.TileMode.CLAMP)
+            behind.forEach { it.setRenderEffect(blur) }
+        }
+        tile.alpha = 0f
+        val overlay = FolderOverlay(this, key, folder, anchor) { closed ->
+            tile.alpha = 1f
+            if (Build.VERSION.SDK_INT >= 31) behind.forEach { it.setRenderEffect(null) }
+            root.removeView(closed)
+            if (folderOverlay === closed) folderOverlay = null
+            renderLayout()
+        }
         folderOverlay = overlay
-        overlay.setBackgroundColor(0x55000000)
-        overlay.setOnClickListener { closeFolder() }
-        val panel = Style.col(this).apply {
-            background = glass.dialogSurface()
-            isClickable = true
-            isFocusableInTouchMode = true
-            Style.pad(this, 16)
-        }
-        val header = Style.row(this)
-        val title = EditText(this).apply {
-            setSingleLine()
-            setText(folder.name)
-            contentDescription = "Folder name"
-            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
-            setOnEditorActionListener { _, _, _ -> clearFocus(); hideKeyboard(); true }
-            setOnFocusChangeListener { _, focused ->
-                if (!focused) {
-                    folder.name = text.toString().trim().ifEmpty { "Folder" }
-                    setText(folder.name)
-                    store.save()
-                    renderLayout()
-                }
-            }
-        }
-        header.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(Style.button(this, "Done", "Close folder") { panel.requestFocus(); closeFolder() })
-        panel.addView(header)
-        val rows = Style.col(this)
-        folder.members.forEach { member ->
-            val app = app(member)
-            val name = app?.let { label(it) } ?: member.substringBefore('/')
-            val row = Style.row(this).apply {
-                contentDescription = name
-                background = Style.feedback()
-                val image = ImageView(this@HomeActivity)
-                image.setImageDrawable(app?.let { icon(it) } ?: defaultIcon())
-                val size = Style.dp(this@HomeActivity, 36f)
-                addView(image, LinearLayout.LayoutParams(size, size))
-                addView(Style.text(this@HomeActivity, name, 16, Style.INK))
-                setOnClickListener { closeFolder(); launch(app) }
-                setOnLongClickListener { beginAppDrag(it, DragItem(member, null, folder = key)) }
-            }
-            rows.addView(row, LinearLayout.LayoutParams(-1, Style.dp(this, 54f)))
-        }
-        panel.addView(android.widget.ScrollView(this).apply { addView(rows) })
-        val at = FrameLayout.LayoutParams((root.width * .84f).toInt(), -2, Gravity.CENTER)
-        at.setMargins(0, Style.dp(this, 60f), 0, Style.dp(this, 60f))
-        overlay.addView(panel, at)
         root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
-        panel.requestFocus()
+        overlay.open()
     }
 
     private fun handleDockDrag(event: DragEvent, localX: Float): Boolean {
@@ -1750,7 +1712,7 @@ internal class HomeActivity : Activity() {
             item.tag = key
             item.contentDescription = "Open $name"
             dock.addView(item, LinearLayout.LayoutParams(dockSlotWidth, -1))
-            item.setOnClickListener { if (folder != null) openFolder(key) else if (!editing) launch(app) }
+            item.setOnClickListener { if (folder != null) openFolder(key, item, item.getChildAt(0)) else if (!editing) launch(app) }
             item.setOnLongClickListener { beginAppDrag(it, DragItem(key, null, fromDock = true)) }
             if (editing) {
                 val remove = Style.button(this, "−", "Remove $name from dock", Style.badge(this)) {
@@ -1814,7 +1776,7 @@ internal class HomeActivity : Activity() {
     private fun settings() {
         var names =
             arrayOf<String?>(
-                "Glass appearance",
+                "Liquid Glass",
                 "Use as home",
                 "Choose another launcher",
                 if (rotation.configured()) "Wallpaper rotation" else "Set up glass wallpaper",
@@ -1824,7 +1786,7 @@ internal class HomeActivity : Activity() {
                 "Import settings",
                 "Weather location",
             )
-        if (!CompanionConfig.ENABLED) names = names.copyOf(names.size - 1)
+        if (!weatherLocation!!.needsPermission()) names = names.copyOf(names.size - 1)
         Glass.Builder(this)
             .setTitle("Butler Home")
             .setItems(names) { d: DialogInterface?, n: Int ->
@@ -1843,7 +1805,7 @@ internal class HomeActivity : Activity() {
                     4 -> hiddenAppsDialog()
                     6 -> SettingsDocuments.open(this, export = true)
                     7 -> SettingsDocuments.open(this, export = false)
-                    8 -> weatherLocation!!.settings()
+                    8 -> weatherLocation!!.requestFromSettings()
                     5 -> chooseDockSize()
                 }
             }
@@ -2106,100 +2068,35 @@ internal class HomeActivity : Activity() {
             Style.dp(this, 24f),
             Style.dp(this, 12f),
         )
-        val description =
-            Style.text(
-                this,
-                if (glass.hasBackdrop()) {
-                    "Lens active · using your wallpaper image."
-                } else {
-                    "Lens is off. Choose a wallpaper folder to enable refraction and 30-minute rotation. Until then, launcher surfaces use translucent glass."
-                },
-                16,
-                Style.MUTED,
-            )
-        body.addView(description)
-        if (!glass.hasBackdrop()) {
-            body.addView(
-                Style.button(this, "Choose wallpaper folder", "Set up glass wallpaper") {
-                    appearanceDialog!!.dismiss()
-                    chooseWallpaperFolder()
-                }
-            )
-        }
-        val sliders =
-            GlassControl.entries.associateWith { control ->
-                val section =
-                    when (control) {
-                        GlassControl.FROST -> "Lens"
-                        GlassControl.BRIGHTNESS -> "Wallpaper color"
-                        GlassControl.TINT -> "Glass tint"
-                        GlassControl.SHINE -> "Edge lighting"
-                        GlassControl.DOCK_OPACITY -> "Surface opacity"
-                        else -> null
-                    }
-                if (section != null) {
-                    Style.gap(body, 20)
-                    body.addView(Style.title(this, section, 20))
-                }
-                appearanceSlider(body, control)
-            }
-        val scroll = ScrollView(this).apply { addView(body) }
-        val dialog =
-            Glass.Builder(this)
-                .setTitle("Glass appearance")
-                .setView(scroll)
-                .setNeutralButton("Reset to defaults", null)
-                .setPositiveButton("Done", null)
-                .create()
-        appearanceDialog = dialog
-        dialog.setOnDismissListener(
-            DialogInterface.OnDismissListener { d: DialogInterface? ->
-                saveAppearance()
-                appearanceDialog = null
-            }
-        )
-        dialog.show()
-        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-            glass.reset()
-            sliders.forEach { (control, slider) -> slider.progress = control.initial }
-            saveAppearance()
-        }
-    }
-
-    private fun appearanceSlider(body: LinearLayout, control: GlassControl): SeekBar {
-        fun label(n: Int) = "${control.label} · $n${control.unit}"
-        val initial = glass.tuning[control]
-        val value = Style.title(this, label(initial), 18)
-        body.addView(value)
-        val slider = SeekBar(this)
-        slider.min = control.minimum
-        slider.max = control.maximum
-        slider.progress = initial
-        slider.contentDescription = "Glass " + control.label.lowercase()
-        slider.stateDescription = "$initial${control.unit}"
-        slider.progressTintList = ColorStateList.valueOf(Style.INK)
-        slider.thumbTintList = ColorStateList.valueOf(Style.INK)
-        body.addView(slider, LinearLayout.LayoutParams(-1, Style.dp(this, 56f)))
-        slider.setOnSeekBarChangeListener(
-            object : OnSeekBarChangeListener {
+        val ends = Style.row(this)
+        ends.addView(Style.text(this, "Clear", 16, Style.INK), LinearLayout.LayoutParams(0, -2, 1f))
+        ends.addView(Style.text(this, "Tinted", 16, Style.INK))
+        body.addView(ends)
+        val slider = SeekBar(this).apply {
+            max = 100
+            progress = glass.level
+            contentDescription = "Liquid Glass tint"
+            stateDescription = "${glass.level}%"
+            progressTintList = ColorStateList.valueOf(Style.ACCENT)
+            thumbTintList = ColorStateList.valueOf(Style.INK)
+            setOnSeekBarChangeListener(object : OnSeekBarChangeListener {
                 override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
-                    glass.adjust(control, progress)
-                    value.text = label(progress)
-                    bar.stateDescription = "$progress${control.unit}"
+                    glass.setTintLevel(progress)
+                    bar.stateDescription = "$progress%"
                 }
-
                 override fun onStartTrackingTouch(bar: SeekBar) {}
-
-                override fun onStopTrackingTouch(bar: SeekBar) {
-                    saveAppearance()
-                }
-            }
-        )
-        return slider
-    }
-
-    private fun saveAppearance() {
-        if (!glass.persist()) Style.toast(this, "Couldn't save glass appearance")
+                override fun onStopTrackingTouch(bar: SeekBar) {}
+            })
+        }
+        body.addView(slider, LinearLayout.LayoutParams(-1, Style.dp(this, 48f)))
+        val dialog = Glass.Builder(this)
+            .setTitle("Liquid Glass")
+            .setView(body)
+            .setPositiveButton("Done", null)
+            .create()
+        appearanceDialog = dialog
+        dialog.setOnDismissListener { appearanceDialog = null }
+        dialog.show()
     }
 
     private fun refreshSystemBars() {
@@ -2338,7 +2235,7 @@ internal class HomeActivity : Activity() {
     }
 
     private fun back() {
-        if (folderOverlay != null) { closeFolder(); return }
+        folderOverlay?.let { if (!it.finishRename()) it.close(); return }
         if (pages.drawerProgress() > 0) {
             hideKeyboard()
             pages.show(1, true)

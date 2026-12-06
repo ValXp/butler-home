@@ -8,6 +8,7 @@ import android.graphics.RectF
 import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
+import kotlin.math.roundToInt
 
 /** Stored values use the units shown by the appearance editor and backup document. */
 internal enum class GlassControl(
@@ -54,6 +55,36 @@ internal class GlassTuning(read: (GlassControl) -> Int = { it.initial }) {
   operator fun get(control: GlassControl) = values[control.ordinal]
 
   fun fraction(control: GlassControl) = get(control) / 100f
+}
+
+/** One appearance value for both the wallpaper shader and translucent fallback. */
+internal object GlassAppearance {
+  const val KEY = "glassTintLevel"
+
+  fun saved(values: Map<String, *>): Int =
+    ((values[KEY] ?: values[GlassControl.TINT.key] ?: values[GlassControl.FROST.key]) as? Int
+      ?: 0).coerceIn(0, 100)
+
+  fun tuning(level: Int): GlassTuning {
+    val fraction = level.coerceIn(0, 100) / 100f
+    fun blend(clear: Int, tinted: Int) = (clear + (tinted - clear) * fraction).roundToInt()
+    return GlassTuning { control ->
+      when (control) {
+        GlassControl.FROST -> blend(14, 82)
+        GlassControl.CURVATURE -> blend(48, 30)
+        GlassControl.DEPTH -> blend(38, 26)
+        GlassControl.TINT -> blend(20, 76)
+        GlassControl.RED -> 12
+        GlassControl.GREEN -> 13
+        GlassControl.BLUE -> 16
+        GlassControl.BRIGHTNESS -> blend(100, 82)
+        GlassControl.SATURATION -> blend(105, 90)
+        GlassControl.DOCK_OPACITY -> blend(75, 100)
+        GlassControl.DRAWER_OPACITY -> blend(58, 94)
+        else -> control.initial
+      }
+    }
+  }
 }
 
 /** Glisse's media lens, using the launcher's sharp and frosted wallpaper images. */

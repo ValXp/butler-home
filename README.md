@@ -12,9 +12,12 @@ internet connection is required.
 Hold an app in the drawer until the home screen appears. Keep holding and drop it
 on a home cell or into the dock. Hold a shortcut to move it between the two or
 slide it along the dock to change its position. Drop between dock icons to insert
-an app, or onto an icon on either surface to create a folder. Tap the folder to open apps or edit its name. Hold an app
-in the folder to drag it out. Tap a minus badge to remove a shortcut and **Done**
-to finish. The app stays available in the drawer.
+an app, or onto an icon on either surface to create a folder. Tap a folder on the
+dock or home screen to expand it from its icon. Swipe
+through pages of nine apps. Tap the title to rename the folder or tap outside
+to close it. Hold an app to reorder it, pause at an edge to change pages, or
+drag outside the folder to move it to the home screen or dock. Tap a minus
+badge to remove a shortcut and **Done** to finish. The app stays available in the drawer.
 
 Widgets use their own backgrounds. Grouped launcher controls share one glass
 surface, with plain buttons inside.
@@ -41,20 +44,14 @@ Default apps → Home app**. The exact wording varies by phone.
 
 ## Adjust the glass
 
-Hold empty space, then open **⋯ → Glass appearance**. With a wallpaper folder
-selected on Android 13 or newer, the dock, dialogs, drawer, search, and standalone buttons sample
-the picture behind them. Changes apply as you move the sliders.
+Hold empty space and open **⋯ → Liquid Glass**. Move the slider toward **Clear**
+for a more transparent lens, or toward **Tinted** for softer wallpaper and more
+contrast behind text and icons. Changes appear as you drag. The dock, folders,
+drawer and other glass surfaces share the setting. Wallpaper refraction uses
+your configured wallpaper folder on Android 13 and newer.
 
-- Adjust frostiness, curvature, refraction width, corner roundness, color separation,
-  and wallpaper magnification, brightness, and saturation.
-- Choose the tint strength and its red, green, and blue levels.
-- Set the highlight strength and direction, ambient and opposite-edge lighting,
-  highlight line width, and inner glow strength and width.
-- Set opacity for home surfaces and controls separately from the drawer, search, and panels.
-
-**Reset to defaults** restores just the glass controls. Settings backups include
-every control. Older backups keep their saved frostiness and curvature and use
-the defaults for the newer controls.
+Settings backups save the slider position. Earlier backups use their tint
+strength, or their frost setting if they predate the tint control.
 
 ## Back up or restore your home screen
 
