@@ -19,12 +19,18 @@ def main():
         shutil.copytree(ROOT / "src", fixture / "src")
         shutil.copyfile(ROOT / "tests/WidgetScrollInstrumentation.kt",
                         fixture / "src/WidgetScrollInstrumentation.kt")
+        shutil.copyfile(ROOT / "tests/WidgetEditingInstrumentation.kt",
+                        fixture / "src/WidgetEditingInstrumentation.kt")
         (fixture / "res").symlink_to(ROOT / "res", target_is_directory=True)
         for name in ("build.py", "kotlin_build.py"):
             shutil.copyfile(ROOT / name, fixture / name)
         manifest = ET.parse(ROOT / "AndroidManifest.xml")
         ET.SubElement(manifest.getroot(), "instrumentation", {
             ANDROID + "name": ".WidgetScrollInstrumentation",
+            ANDROID + "targetPackage": PACKAGE,
+        })
+        ET.SubElement(manifest.getroot(), "instrumentation", {
+            ANDROID + "name": ".WidgetEditingInstrumentation",
             ANDROID + "targetPackage": PACKAGE,
         })
         manifest.write(fixture / "AndroidManifest.xml", encoding="utf-8")

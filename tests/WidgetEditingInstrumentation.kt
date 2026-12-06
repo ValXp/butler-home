@@ -1,0 +1,199 @@
+package dev.butlerhome.launcher
+
+import android.app.Activity
+import android.app.Instrumentation
+import android.content.Intent
+import android.graphics.Point
+import android.os.Bundle
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.ViewGroup
+import android.view.inspector.WindowInspector
+import android.widget.ListView
+import android.widget.TextView
+
+/** Exercises real widget bindings and pointer drags inside the isolated fixture package. */
+class WidgetEditingInstrumentation : Instrumentation() {
+    override fun onCreate(arguments: Bundle?) = start()
+
+    override fun onStart() {
+        val result = runCatching { exerciseEditor() }
+        finish(
+            if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED,
+            Bundle().apply {
+                putString("result", result.exceptionOrNull()?.stackTraceToString() ?: "Passed")
+            },
+        )
+    }
+
+    private fun exerciseEditor() {
+        val settings = HomeSettings(targetContext)
+        settings.preferences("wallpaper_rotation").edit().putInt("setupShownVersion", 6).commit()
+        val home =
+            startActivitySync(
+                Intent(targetContext, HomeActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+                as HomeActivity
+        val store = home.store
+        val grid = home.widgetGrid
+        val provider =
+            home.widgets.manager.installedProviders.first {
+                it.configure == null &&
+                    it.widgetCategory and
+                        android.appwidget.AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN != 0
+            }
+        val ids = mutableListOf<Int>()
+        try {
+            runOnMainSync {
+                store.stacks.clear()
+                home.pages.show(0, false)
+                home.setEditing(true)
+            }
+            waitForIdleSync()
+            fun visibleViews() =
+                WindowInspector.getGlobalWindowViews()
+                    .flatMap { descendants(it) }
+                    .filter { it.isShown }
+            fun add() {
+                runOnMainSync {
+                    visibleViews().first { it.contentDescription == "Add widget" }.performClick()
+                }
+                waitForIdleSync()
+            }
+            add()
+            runOnMainSync {
+                visibleViews()
+                    .filterIsInstance<TextView>()
+                    .first { it.text.toString().equals("Cancel", true) }
+                    .performClick()
+            }
+            waitForIdleSync()
+            check(store.stacks.isEmpty()) { "Canceling the picker left a tile" }
+            repeat(3) { index ->
+                add()
+                runOnMainSync {
+                    val list = visibleViews().filterIsInstance<ListView>().last()
+                    val entry =
+                        (0 until list.count).first {
+                            (list.adapter.getItem(it) as WidgetPicker.Entry).provider?.provider ==
+                                provider.provider
+                        }
+                    list.performItemClick(list.getChildAt(0), entry, list.adapter.getItemId(entry))
+                }
+                waitForIdleSync()
+                check(store.stacks.size == index + 1)
+                runOnMainSync {
+                    val stack = store.stacks.last()
+                    ids += stack.ids.single()
+                    val size = WidgetSizing.preferred(home, provider)
+                    check(stack.w == size[0] && stack.h == size[1])
+                    stack.autoSize = false
+                    stack.w = 2
+                    stack.h = 2
+                    stack.x = (index % 2) * 2
+                    stack.y = (index / 2) * 2
+                    store.save()
+                    home.renderLayout()
+                }
+                waitForIdleSync()
+            }
+            check(store.stacks.size == 3 && ids.distinct().size == 3)
+            fun tile(index: Int) = grid.findViewWithTag<ViewGroup>(store.stacks[index])
+            fun middle(view: View): Point {
+                val at = IntArray(2)
+                view.getLocationOnScreen(at)
+                return Point(at[0] + view.width / 2, at[1] + view.height / 2)
+            }
+            val handle = tile(2).getChildAt(tile(2).childCount - 1)
+            val corner = middle(handle)
+            drag(corner, Point(corner.x + grid.cellW().toInt(), corner.y), false)
+            check(store.stacks[2].w == 3) { "Corner resize failed" }
+            drag(middle(tile(0)), middle(tile(1)), true)
+            check(store.stacks.size == 2 && store.stacks[0].ids == listOf(ids[1], ids[0])) {
+                "Dragging two standalone widgets together failed"
+            }
+            drag(middle(tile(1)), middle(tile(0)), true)
+            val stack = store.stacks.single()
+            check(stack.ids == listOf(ids[1], ids[0], ids[2]))
+            runOnMainSync { home.widgets.openMemberEditor(stack) }
+            waitForIdleSync()
+            val editor = tile(0)
+            fun labels(v: View): List<View> =
+                if (v.contentDescription?.startsWith("Show or drag") == true) listOf(v)
+                else if (v is ViewGroup) (0 until v.childCount).flatMap { labels(v.getChildAt(it)) }
+                else emptyList()
+            val members = labels(editor)
+            drag(middle(members[0]), middle(members[1]), true)
+            check(stack.ids.take(2) == listOf(ids[0], ids[1])) { "Member reorder failed" }
+            val at = IntArray(2)
+            grid.getLocationOnScreen(at)
+            drag(
+                middle(labels(tile(0))[0]),
+                Point(at[0] + grid.cellW().toInt() / 2, at[1] + grid.topOf(3).toInt() + 10),
+                true,
+            )
+            check(store.stacks.size == 2 && store.stacks.last().ids == listOf(ids[0])) {
+                "Member drag-out failed"
+            }
+
+            val providers = ids.associateWith { provider.provider.flattenToString() }
+            val document =
+                SettingsBackup.encode(settings.snapshot(), settings.installId(), providers::get)
+            settings.replace(SettingsBackup.decode(document, settings.installId(), providers))
+            val restored = HomeStore(home)
+            check(restored.stacks.map { it.ids } == store.stacks.map { it.ids })
+            check(
+                SettingsBackup.encode(settings.snapshot(), settings.installId(), providers::get) ==
+                    document
+            )
+        } finally {
+            runOnMainSync {
+                for (id in ids) home.widgets.host.deleteAppWidgetId(id)
+                home.finish()
+            }
+        }
+    }
+
+    private fun descendants(view: View): List<View> = buildList {
+        add(view)
+        if (view is ViewGroup)
+            for (i in 0 until view.childCount) addAll(descendants(view.getChildAt(i)))
+    }
+
+    private fun drag(from: Point, to: Point, hold: Boolean) {
+        val down = SystemClock.uptimeMillis()
+        fun send(action: Int, x: Int, y: Int) {
+            val event =
+                MotionEvent.obtain(
+                    down,
+                    SystemClock.uptimeMillis(),
+                    action,
+                    x.toFloat(),
+                    y.toFloat(),
+                    0,
+                )
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            try {
+                check(uiAutomation.injectInputEvent(event, true))
+            } finally {
+                event.recycle()
+            }
+        }
+        send(MotionEvent.ACTION_DOWN, from.x, from.y)
+        if (hold) SystemClock.sleep(ViewConfiguration.getLongPressTimeout() + 200L)
+        for (i in 1..12) {
+            send(
+                MotionEvent.ACTION_MOVE,
+                from.x + (to.x - from.x) * i / 12,
+                from.y + (to.y - from.y) * i / 12,
+            )
+            SystemClock.sleep(20)
+        }
+        send(MotionEvent.ACTION_UP, to.x, to.y)
+        waitForIdleSync()
+    }
+}

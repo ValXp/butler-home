@@ -89,6 +89,29 @@ fun main() {
     }
     check(export() == original)
 
+    val first = home.stacks.first()
+    val third = checkNotNull(home.standalone(0, 2, 2))
+    check(third !in home.stacks)
+    third.ids.add(43)
+    home.stacks.add(third)
+    check(home.combine(third, first))
+    check(first.ids == listOf(41, 42, 43) && first.selected == 2 && !first.autoSize)
+    home.reorder(first, 43, 1)
+    check(first.ids == listOf(41, 43, 42) && first.selected == 1)
+    check(!home.detach(first, 43, 0, first.x, first.y))
+    check(home.detach(first, 43))
+    val detached = home.stacks.last()
+    check(detached.ids == listOf(43) && detached.w == first.w && detached.h == first.h)
+    check(home.moveMember(first, 42, detached))
+    check(first.ids == listOf(41) && detached.ids == listOf(43, 42))
+    val allProviders = ids + (43 to "clock.app/.Clock")
+    val edited = SettingsBackup.encode(settings.snapshot(), settings.installId(), allProviders::get)
+    settings.replace(SettingsBackup.decode(edited, settings.installId(), allProviders))
+    val loaded = HomeStore(settings.preferences("layout"))
+    check(loaded.stacks.map { it.ids } == home.stacks.map { it.ids })
+    check(loaded.stacks.last().selected == 1 && loaded.stacks.last().w == detached.w)
+    restore(original)
+
     val invalid =
         listOf(
             original.replace("\"version\": 1", "\"version\": 2"),

@@ -25,7 +25,6 @@ internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGrou
     private var rows: Int = HomeStore.HOME_ROWS
     private var baseHeight = 0
     private var gridWidth = 0
-    private var editorClearance = 0
     private var renderGeneration = 0
     private var blankX = 0f
     private var blankY = 0f
@@ -63,13 +62,6 @@ internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGrou
         return super.onTouchEvent(event)
     }
 
-    fun editorClearance(pixels: Int) {
-        if (editorClearance != pixels) {
-            editorClearance = pixels
-            requestLayout()
-        }
-    }
-
     fun render() {
         val scroll = if (parent is WidgetScroll) parent as WidgetScroll else null
         val y = scroll?.scrollY ?: 0
@@ -90,6 +82,10 @@ internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGrou
                 tile!!.tag = p
                 addView(tile)
             }
+        }
+        if (page == 0 && activity.editing) {
+            val lastRow = activity.store.stacks.filter { it.page == page }.maxOfOrNull { it.y + it.h } ?: 0
+            rows = maxOf(rows, lastRow + 1)
         }
         requestLayout()
         invalidate()
@@ -137,13 +133,7 @@ internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGrou
                 DragEvent.ACTION_DROP -> {
                     val x = max(0.0, min(3.0, (event.x / cellW()).toInt().toDouble())).toInt()
                     val y = rowAt(event.y)
-                    val ok =
-                        if (item.placement == null) {
-                            page == 1 &&
-                                activity.store.addIcon(checkNotNull(item.component), x, y) != null
-                        } else {
-                            activity.store.move(item.placement, page, x, y)
-                        }
+                    val ok = drop(item, x, y)
                     if (!ok) Style.toast(activity, "That space is occupied")
                     run {
                         hoverY = -1
@@ -177,6 +167,21 @@ internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGrou
         }
     }
 
+    private fun drop(item: DragItem, x: Int, y: Int): Boolean {
+        val store = activity.store
+        val source = item.placement ?: return page == 1 && store.addIcon(checkNotNull(item.component), x, y) != null
+        if (source !is HomeStore.Stack) return store.move(source, page, x, y)
+        val target = store.stackAt(page, x, y, source)
+        val member = item.widgetId
+        val left = x.coerceAtMost(HomeStore.COLS - source.w)
+        return when {
+            member != null && target != null -> store.moveMember(source, member, target)
+            member != null -> store.detach(source, member, page, left, y)
+            target != null -> store.combine(source, target)
+            else -> store.move(source, page, left, y)
+        }
+    }
+
     fun topOf(row: Int): Float {
         if (row < 0) return 0f
         if (row < rowOffsets.size) return rowOffsets[row]
@@ -206,7 +211,7 @@ internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGrou
                 if (p !is HomeStore.Stack) continue
                 val stack = p
                 if (stack.w != 4 || stack.ids.isEmpty() || Build.VERSION.SDK_INT < 31) continue
-                if (stack.maxHostHeightPx <= 0) continue
+                if (!stack.autoSize || stack.maxHostHeightPx <= 0) continue
                 val cap = (stack.maxHostHeightPx + Style.dp(activity, 8f)) / p.h.toFloat()
                 for (row in p.y..<p.y + p.h) {
                     heights[row] = min(heights[row].toDouble(), cap.toDouble()).toFloat()
@@ -243,18 +248,6 @@ internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGrou
         return bounds(p.x, p.y, p.w, p.h)
     }
 
-    private fun scrollClearance(): Int {
-        if (page != 0 || editorClearance == 0) return 0
-        var last = 0
-        for (p in activity.store.placements()) {
-            if (p.page == page) {
-                last = max(last.toDouble(), bounds(p).bottom.toDouble()).toInt()
-            }
-        }
-        val normalHeight = max(baseHeight.toDouble(), Math.round(topOf(rows)).toDouble()).toInt()
-        return if (last > normalHeight - editorClearance) editorClearance else 0
-    }
-
     fun cellW(): Float {
         return gridWidth / HomeStore.COLS.toFloat()
     }
@@ -282,8 +275,7 @@ internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGrou
             if (page == 1) {
                 offered
             } else {
-                max(baseHeight.toDouble(), (Math.round(topOf(rows)) + scrollClearance()).toDouble())
-                    .toInt()
+                maxOf(baseHeight, Math.round(topOf(rows)))
             }
         setMeasuredDimension(width, height)
         for (i in 0..<childCount) {
@@ -312,8 +304,8 @@ internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGrou
         }
     }
 
-    override fun onDraw(c: Canvas) {
-        super.onDraw(c)
+    override fun dispatchDraw(c: Canvas) {
+        super.dispatchDraw(c)
         if (!activity.editing) return
         paint.color = 0x44ffffff
         paint.style = Paint.Style.STROKE
@@ -344,23 +336,21 @@ internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGrou
                 }
             }
         }
-        if (hoverX >= 0 && dragging != null) {
-            val w = if (dragging!!.placement == null) 1 else dragging!!.placement!!.w
-            val h = if (dragging!!.placement == null) 1 else dragging!!.placement!!.h
-            paint.style = Paint.Style.FILL
-            paint.color =
-                if (activity.store.vacant(dragging!!.placement, page, hoverX, hoverY, w, h)) {
-                    0x668fd6b1
-                } else {
-                    0x66d68f8f
-                }
-            c.drawRoundRect(
-                RectF(bounds(hoverX, hoverY, w, h)),
-                Style.dp(activity, 16f).toFloat(),
-                Style.dp(activity, 16f).toFloat(),
-                paint,
-            )
+        val drag = dragging ?: return
+        if (hoverX < 0) return
+        val source = drag.placement
+        val width = source?.w ?: 1
+        val height = source?.h ?: 1
+        val left = hoverX.coerceAtMost(HomeStore.COLS - width)
+        val target = (source as? HomeStore.Stack)?.let {
+            activity.store.stackAt(page, hoverX, hoverY, it)
         }
+        val free = activity.store.vacant(source.takeIf { drag.widgetId == null }, page, left, hoverY, width, height)
+        paint.style = Paint.Style.FILL
+        paint.color = if (target != null || free) 0x668fd6b1 else 0x66d68f8f
+        val radius = Style.dp(activity, 16f).toFloat()
+        val rect = target?.let { bounds(it) } ?: bounds(left, hoverY, width, height)
+        c.drawRoundRect(RectF(rect), radius, radius, paint)
     }
 
     /** Static widgets share vertical drags with the page. Interactive content keeps its gesture. */
@@ -379,6 +369,34 @@ internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGrou
                 a.setEditing(true)
                 true
             }
+        }
+
+        private var dragStep = 0
+        private val scrollDuringDrag = object : Runnable {
+            override fun run() {
+                if (dragStep == 0 || !canScrollVertically(dragStep)) return
+                scrollBy(0, dragStep)
+                postOnAnimation(this)
+            }
+        }
+
+        override fun dispatchDragEvent(event: DragEvent): Boolean {
+            if (event.localState is DragItem) {
+                val edge = Style.dp(context, 52f)
+                val step = Style.dp(context, 8f)
+                val next = when {
+                    event.action != DragEvent.ACTION_DRAG_LOCATION -> 0
+                    event.y < edge -> -step
+                    event.y > height - edge -> step
+                    else -> 0
+                }
+                if (dragStep != next) {
+                    dragStep = next
+                    removeCallbacks(scrollDuringDrag)
+                    if (next != 0) postOnAnimation(scrollDuringDrag)
+                }
+            }
+            return super.dispatchDragEvent(event)
         }
 
         private fun ownsWidgetGesture(view: View, x: Float, y: Float): Boolean {

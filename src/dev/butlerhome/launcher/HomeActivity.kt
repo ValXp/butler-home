@@ -123,6 +123,7 @@ internal class HomeActivity : Activity() {
     private lateinit var root: FrameLayout
     private lateinit var dockLayer: FrameLayout
     private lateinit var dock: LinearLayout
+    private lateinit var widgetEditBar: LinearLayout
     private lateinit var editBar: LinearLayout
     private lateinit var dockScroll: HorizontalScrollView
     private lateinit var dropTargets: AppDropTargets
@@ -224,7 +225,7 @@ internal class HomeActivity : Activity() {
             }
         }
 
-    class DragItem(@JvmField val component: String?, @JvmField val placement: Placement?)
+    class DragItem(@JvmField val component: String?, @JvmField val placement: Placement?, val widgetId: Int? = null)
 
     private val catalogChanged = Runnable {
         catalogSignature = ""
@@ -330,6 +331,15 @@ internal class HomeActivity : Activity() {
         val bar = FrameLayout.LayoutParams(-1, Style.dp(this, 56f), Gravity.TOP)
         bar.setMargins(Style.dp(this, 12f), Style.dp(this, 4f), Style.dp(this, 12f), 0)
         root.addView(editBar, bar)
+        widgetEditBar = Style.row(this)
+        val add = Style.button(this, "+ Widget", "Add widget") { newWidget() }
+        val done = Style.button(this, "Done", "Done editing") { setEditing(false) }
+        add.textSize = 16f
+        done.textSize = 16f
+        widgetEditBar.addView(add, LinearLayout.LayoutParams(Style.dp(this, 100f), Style.dp(this, 44f)))
+        widgetEditBar.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        widgetEditBar.addView(done, LinearLayout.LayoutParams(Style.dp(this, 72f), Style.dp(this, 44f)))
+        root.addView(widgetEditBar, FrameLayout.LayoutParams(bar))
         dropTargets = AppDropTargets(this)
         root.addView(dropTargets, FrameLayout.LayoutParams(bar))
     }
@@ -431,6 +441,7 @@ internal class HomeActivity : Activity() {
 
     fun setEditing(on: Boolean) {
         if (editing == on) return
+        if (!on) widgets.closeMemberEditor()
         editing = on
         hideKeyboard()
         renderLayout()
@@ -440,40 +451,15 @@ internal class HomeActivity : Activity() {
         if (!::editBar.isInitialized || !::dropTargets.isInitialized) return
         val widgetPage = pages.page == 0
         val show = editing && dropTargets.visibility != View.VISIBLE
-        editBar.visibility = if (show) View.VISIBLE else View.GONE
-        editBar.getChildAt(1).visibility = if (widgetPage) View.GONE else View.VISIBLE
-        editBar.getChildAt(2).visibility = if (widgetPage) View.GONE else View.VISIBLE
-        val at = editBar.layoutParams as FrameLayout.LayoutParams
-        val width =
-            if (widgetPage) {
-                min(
-                        Style.dp(this, 252f).toDouble(),
-                        (resources.displayMetrics.widthPixels - Style.dp(this, 24f)).toDouble(),
-                    )
-                    .toInt()
-            } else {
-                -1
-            }
-        val gravity = if (widgetPage) Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL else Gravity.TOP
-        if (at.width != width || at.gravity != gravity) {
-            at.width = width
-            at.gravity = gravity
-            at.setMargins(
-                Style.dp(this, 12f),
-                if (widgetPage) 0 else Style.dp(this, 4f),
-                Style.dp(this, 12f),
-                if (widgetPage) Style.dp(this, 12f) else 0,
-            )
-            editBar.layoutParams = at
-        }
+        editBar.visibility = if (show && !widgetPage) View.VISIBLE else View.GONE
+        widgetEditBar.visibility = if (show && widgetPage) View.VISIBLE else View.GONE
         val pageAt = pages.layoutParams as FrameLayout.LayoutParams
-        val top = if (editing && !widgetPage) Style.dp(this, 66f) else 0
+        val top = if (editing) Style.dp(this, 66f) else 0
         if (pageAt.topMargin != top || pageAt.bottomMargin != 0) {
             pageAt.topMargin = top
             pageAt.bottomMargin = 0
             pages.layoutParams = pageAt
         }
-        widgetGrid.editorClearance(if (widgetPage && show) Style.dp(this, 80f) else 0)
     }
 
     fun renderLayout() {
@@ -550,13 +536,7 @@ internal class HomeActivity : Activity() {
 
     private fun newWidget() {
         val page = if (pages.page == 0) 0 else 1
-        val stack = store.addStack(page)
-        if (stack == null) {
-            Style.toast(this, "No room for a widget here")
-            return
-        }
-        renderLayout()
-        widgets.pick(stack)
+        widgets.pick(page = page)
     }
 
     private fun invalidateDrawerGlass() {
@@ -1612,7 +1592,7 @@ internal class HomeActivity : Activity() {
         }
     }
 
-    fun beginMove(v: View, item: Placement) {
+    fun beginMove(v: View, item: Placement, widgetId: Int? = null) {
         if (item is HomeStore.Icon && app(item.component) != null) {
             beginAppDrag(v, DragItem(item.component, item))
             return
@@ -1626,7 +1606,7 @@ internal class HomeActivity : Activity() {
             v.startDragAndDrop(
                 ClipData.newPlainText("Move", item.key),
                 DragShadowBuilder(v),
-                DragItem(null, item),
+                DragItem(null, item, widgetId),
                 0,
             )
         if (!drag || !wasEditing) main.postDelayed({ this.renderLayout() }, 80)

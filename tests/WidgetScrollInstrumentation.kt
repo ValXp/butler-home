@@ -113,11 +113,10 @@ class WidgetScrollInstrumentation : Instrumentation() {
         pages.show(0, false)
         home.glass = Glass(home)
         home.editing = true
-        grid.editorClearance(80)
         grid.render()
         layout()
         scroll.scrollTo(0, grid.height)
-        check(grid.getChildAt(1).bottom - scroll.scrollY <= height - 80) { "Toolbar covers the last widget" }
+        check(grid.getChildAt(1).bottom - scroll.scrollY <= height - grid.cellH()) { "No drop space after the last widget" }
         val bottomTile = grid.getChildAt(1) as FrameLayout
         check(bottomTile.childCount > 1) { "Edit controls disappeared" }
     }

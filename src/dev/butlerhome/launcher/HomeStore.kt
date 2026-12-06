@@ -176,17 +176,85 @@ internal class HomeStore(@JvmField val prefs: android.content.SharedPreferences)
         return true
     }
 
-    fun addStack(page: Int): Stack? {
-        val stack = Stack()
-        val at = findFree(stack, page, 1, 1) ?: return null
-        stack.w = 1
-        stack.h = 1
-        stack.page = page
-        stack.x = at[0]
-        stack.y = at[1]
-        stacks.add(stack)
+    fun standalone(page: Int, width: Int, height: Int): Stack? {
+        val at = findFree(null, page, width, height) ?: return null
+        return Stack().also {
+            it.page = page
+            it.w = width
+            it.h = height
+            it.x = at[0]
+            it.y = at[1]
+        }
+    }
+
+    fun stackAt(page: Int, x: Int, y: Int, source: Stack): Stack? =
+        stacks.firstOrNull {
+            it !== source &&
+                it.page == page &&
+                x in it.x until it.x + it.w &&
+                y in it.y until it.y + it.h
+        }
+
+    fun combine(source: Stack, target: Stack): Boolean {
+        if (
+            source === target ||
+                source !in stacks ||
+                target !in stacks ||
+                source.ids.isEmpty() ||
+                pendingStack() == source.key
+        )
+            return false
+        target.selected = target.ids.size + source.selected.coerceIn(source.ids.indices)
+        target.ids.addAll(source.ids)
+        target.autoSize = false
+        stacks.remove(source)
         save()
-        return stack
+        return true
+    }
+
+    fun detach(
+        source: Stack,
+        id: Int,
+        page: Int = source.page,
+        x: Int? = null,
+        y: Int? = null,
+    ): Boolean {
+        if (source.ids.size < 2 || id !in source.ids) return false
+        val tile = standalone(page, source.w, source.h) ?: return false
+        if (x != null && y != null) {
+            if (!vacant(null, page, x, y, tile.w, tile.h)) return false
+            tile.x = x
+            tile.y = y
+        }
+        val selected = source.ids.getOrNull(source.selected)
+        source.ids.remove(id)
+        source.selected = source.ids.indexOf(selected).coerceAtLeast(0)
+        tile.ids.add(id)
+        tile.autoSize = false
+        stacks.add(tile)
+        save()
+        return true
+    }
+
+    fun moveMember(source: Stack, id: Int, target: Stack): Boolean {
+        if (source === target || source.ids.size < 2 || id !in source.ids) return false
+        val selected = source.ids.getOrNull(source.selected)
+        source.ids.remove(id)
+        source.selected = source.ids.indexOf(selected).coerceAtLeast(0)
+        target.ids.add(id)
+        target.selected = target.ids.lastIndex
+        target.autoSize = false
+        save()
+        return true
+    }
+
+    fun reorder(stack: Stack, id: Int, index: Int) {
+        if (id !in stack.ids || index !in stack.ids.indices) return
+        val selected = stack.ids.getOrNull(stack.selected)
+        stack.ids.remove(id)
+        stack.ids.add(index, id)
+        stack.selected = stack.ids.indexOf(selected).coerceAtLeast(0)
+        save()
     }
 
     fun addIcon(component: String, x: Int, y: Int): Icon? {

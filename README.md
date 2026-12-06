@@ -1,11 +1,23 @@
 # Butler Home
 
 An Android 11+ home screen with an alphabetical app drawer, a customizable dock,
-stacked widgets, and optional rotating wallpaper. Swipe left for apps, right for
+widgets and widget stacks, and optional rotating wallpaper. Swipe left for apps, right for
 widgets, and hold empty space to edit. On a tall widget page, swipe up or down
 on an ordinary widget or in the space around a stack. Swipe inside a list to
 scroll its contents, or inside a stack to switch widgets. Your dock starts empty. No account or
 internet connection is required.
+
+## Arrange widgets
+
+On the widget page, hold an empty spot or a widget, then tap **+ Widget**.
+Each choice adds a separate widget. Drag its lower-right corner to resize it,
+or tap the corner to choose an exact size. Hold the middle of a widget and
+drop it on another to stack them. The stack takes the destination widget’s size.
+
+Tap a stack while editing and choose **Edit stack**. Hold a widget name to
+drag it up or down in the list, onto another stack, or onto open space. The
+arrow beside a name also moves that widget to the first free spot. Tap **Done**
+to finish. The minus button removes a widget or a whole stack after confirmation.
 
 ## Install or switch back
 
@@ -132,4 +144,7 @@ python3 tests/build_widget_scroll_fixture.py
 "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks /path/to/test-key.p12 build/widget-scroll-test.apk
 adb install -r build/widget-scroll-test.apk
 adb shell am instrument -w dev.butlerhome.scrollfixture/.WidgetScrollInstrumentation
+adb shell appwidget grantbind --package dev.butlerhome.scrollfixture
+adb shell am instrument -w dev.butlerhome.scrollfixture/.WidgetEditingInstrumentation
+adb shell appwidget revokebind --package dev.butlerhome.scrollfixture
 ```

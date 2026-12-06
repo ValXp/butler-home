@@ -13,14 +13,16 @@ import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
 import android.content.DialogInterface
 import android.content.Intent
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
-import android.text.TextUtils
 import android.util.Log
 import android.util.SizeF
+import android.view.DragEvent
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.VelocityTracker
@@ -28,15 +30,20 @@ import android.view.View
 import android.view.View.OnLayoutChangeListener
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.view.animation.Animation
 import android.view.animation.PathInterpolator
+import android.view.animation.RotateAnimation
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.NumberPicker
+import android.widget.ScrollView
 import android.widget.TextView
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /** Platform widget host. Chrome belongs only to edit mode, never the normal tile. */
 internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val store: HomeStore) {
@@ -100,9 +107,20 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
         afterDismiss = action
     }
 
+    private var editingMembers: String? = null
+
+    fun openMemberEditor(stack: HomeStore.Stack) {
+        editingMembers = stack.key
+        render()
+    }
+
+    fun closeMemberEditor() {
+        editingMembers = null
+    }
+
     fun tile(stack: HomeStore.Stack): View {
         stack.maxHostHeightPx = 0
-        val tile = StackTile()
+        val tile = FrameLayout(activity)
         val content: FrameLayout = WidgetViewport(activity)
         tile.addView(content, FrameLayout.LayoutParams(-1, -1))
         if (!stack.ids.isEmpty()) {
@@ -113,74 +131,144 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
             }
             showWidget(content, stack, stack.ids[stack.selected])
         }
+        if (activity.editing && editingMembers == stack.key && stack.ids.size > 1) {
+            tile.addView(memberEditor(stack), FrameLayout.LayoutParams(-1, -1))
+            return tile
+        }
+        if (stack.ids.size > 1 && !activity.editing) {
+            val position =
+                Style.text(activity, "${stack.selected + 1}/${stack.ids.size}", 11, Style.INK)
+            position.tag = "stack-position"
+            position.background = Style.shape(activity, Style.CARD, 12)
+            position.setPadding(Style.dp(activity, 5f), 0, Style.dp(activity, 5f), 0)
+            tile.addView(position, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END))
+        }
         if (activity.editing) {
-            val controls = Style.row(activity)
-            controls.background = activity.glass.surface(22, LiquidGlass.CONTROL)
-            controls.setPadding(Style.dp(activity, 4f), 0, 0, 0)
-            val title = Style.text(activity, stack.name, 12, Style.INK)
-            title.setSingleLine()
-            title.ellipsize = TextUtils.TruncateAt.END
-            title.gravity = Gravity.CENTER_VERTICAL
-            title.setPadding(Style.dp(activity, 6f), 0, Style.dp(activity, 4f), 0)
-            title.contentDescription = "Edit " + stack.name
-            title.setOnClickListener { v: View? -> edit(stack) }
-            title.setOnLongClickListener { v: View? ->
-                activity.beginMove(tile, stack)
-                true
-            }
-            controls.addView(title, LinearLayout.LayoutParams(-2, -1))
-            val move = Style.button(activity, "⠿", "Hold and drag " + stack.name + " to move") {}
-            move.textSize = 20f
-            move.background = null
-            move.tooltipText = "Hold and drag to move"
-            move.setOnLongClickListener { v: View? ->
-                activity.beginMove(tile, stack)
-                true
-            }
-            controls.addView(move, LinearLayout.LayoutParams(Style.dp(activity, 44f), -1))
-            tile.title = title
-            tile.move = move
-            val menu =
-                Style.button(activity, "⋯", "Widget options for " + stack.name) { edit(stack) }
-            menu.background = null
-            menu.textSize = 22f
-            controls.addView(menu, LinearLayout.LayoutParams(Style.dp(activity, 44f), -1))
-            val at =
-                FrameLayout.LayoutParams(-2, Style.dp(activity, 44f), Gravity.TOP or Gravity.LEFT)
-            at.setMargins(Style.dp(activity, 4f), Style.dp(activity, 4f), Style.dp(activity, 4f), 0)
-            tile.addView(controls, at)
-            tile.setOnLongClickListener { v: View? ->
-                activity.beginMove(tile, stack)
-                true
+            val name = tileName(stack)
+            val face =
+                View(activity).apply {
+                    contentDescription = "Edit $name"
+                    setOnClickListener { edit(stack) }
+                    setOnLongClickListener {
+                        activity.beginMove(tile, stack)
+                        true
+                    }
+                }
+            tile.addView(face, FrameLayout.LayoutParams(-1, -1))
+            val size = Style.dp(activity, 44f)
+            val minus = Style.button(activity, "−", "Remove $name") { confirmRemove(stack) }
+            val inset = Style.dp(activity, 7f)
+            minus.background = InsetDrawable(Style.shape(activity, 0xffeeeeef.toInt(), 20), inset)
+            minus.setTextColor(0xff29292a.toInt())
+            tile.addView(minus, FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.START))
+            val corner =
+                ImageButton(activity).apply {
+                    background = null
+                    setPadding(0, 0, 0, 0)
+                    setImageResource(R.drawable.ic_widget_resize)
+                    contentDescription = "Resize $name"
+                    setOnClickListener { resize(stack) }
+                }
+            tile.addView(
+                corner,
+                FrameLayout.LayoutParams(size, size, Gravity.BOTTOM or Gravity.END),
+            )
+            resizeHandle(corner, tile, stack)
+            if (ValueAnimator.areAnimatorsEnabled()) {
+                val rotation =
+                    RotateAnimation(
+                            -.45f,
+                            .45f,
+                            Animation.RELATIVE_TO_SELF,
+                            .5f,
+                            Animation.RELATIVE_TO_SELF,
+                            .5f,
+                        )
+                        .apply {
+                            duration = 175L
+                            repeatMode = Animation.REVERSE
+                            repeatCount = Animation.INFINITE
+                            startOffset = (stack.key.hashCode() and 63).toLong()
+                        }
+                tile.startAnimation(rotation)
             }
         }
         return tile
     }
 
-    /** Controls fit the placed rectangle; provider content always fills the same box. */
-    internal inner class StackTile : FrameLayout(activity) {
-        var title: TextView? = null
-        var move: View? = null
-
-        override fun onMeasure(width: Int, height: Int) {
-            if (title != null) {
-                val available =
-                    max(0.0, (MeasureSpec.getSize(width) - Style.dp(activity, 8f)).toDouble())
-                        .toInt()
-                val handle = available >= Style.dp(activity, 160f)
-                move!!.visibility = if (handle) VISIBLE else GONE
-                title!!.maxWidth =
-                    max(
-                            0.0,
-                            min(
-                                Style.dp(activity, 136f).toDouble(),
-                                (available - Style.dp(activity, (if (handle) 92 else 48).toFloat()))
-                                    .toDouble(),
-                            ),
-                        )
-                        .toInt()
+    private fun tileName(s: HomeStore.Stack): String =
+        if (s.name != "Widgets") s.name
+        else
+            when (s.ids.size) {
+                0 -> "Widget"
+                1 -> widgetName(s.ids.first())
+                else -> "Widget stack"
             }
-            super.onMeasure(width, height)
+
+    private fun widgetName(id: Int): String =
+        manager.getAppWidgetInfo(id)?.loadLabel(activity.packageManager) ?: "Unavailable widget"
+
+    private fun resizeHandle(handle: View, tile: View, stack: HomeStore.Stack) {
+        val preview =
+            GradientDrawable().apply {
+                setColor(0x443e9bff)
+                setStroke(Style.dp(activity, 2f), Style.ACCENT)
+                cornerRadius = Style.dp(activity, 18f).toFloat()
+            }
+        var startX = 0f
+        var startY = 0f
+        var width = stack.w
+        var height = stack.h
+        var moved = false
+        handle.setOnTouchListener { _, event ->
+            val grid = tile.parent as? GridSurface ?: return@setOnTouchListener false
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    startX = event.rawX
+                    startY = event.rawY
+                    moved = false
+                    width = stack.w
+                    height = stack.h
+                    handle.parent.requestDisallowInterceptTouchEvent(true)
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - startX
+                    val dy = event.rawY - startY
+                    moved =
+                        moved ||
+                            maxOf(abs(dx), abs(dy)) >
+                                ViewConfiguration.get(activity).scaledTouchSlop
+                    width = (stack.w + (dx / grid.cellW()).roundToInt()).coerceIn(1, HomeStore.COLS)
+                    height =
+                        (stack.h + (dy / grid.cellH()).roundToInt()).coerceIn(
+                            1,
+                            HomeStore.HOME_ROWS,
+                        )
+                    val at =
+                        if (store.vacant(stack, stack.page, stack.x, stack.y, width, height))
+                            intArrayOf(stack.x, stack.y)
+                        else store.findFree(stack, stack.page, width, height)
+                    grid.overlay.remove(preview)
+                    if (at != null && moved) {
+                        preview.bounds = grid.bounds(at[0], at[1], width, height)
+                        grid.overlay.add(preview)
+                    }
+                }
+                MotionEvent.ACTION_UP,
+                MotionEvent.ACTION_CANCEL -> {
+                    grid.overlay.remove(preview)
+                    handle.parent.requestDisallowInterceptTouchEvent(false)
+                    if (event.actionMasked == MotionEvent.ACTION_UP) {
+                        if (!moved) handle.performClick()
+                        else if (WidgetSizing.fit(activity, stack, width, height)) {
+                            stack.autoSize = false
+                            store.save()
+                            render()
+                        } else Style.toast(activity, "No room for that size")
+                    }
+                }
+            }
+            true
         }
     }
 
@@ -380,6 +468,8 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
             finished = true
             if (commit && incoming != null) {
                 stack.selected = target
+                (viewport.parent as? View)?.findViewWithTag<TextView>("stack-position")?.text =
+                    "${target + 1}/${stack.ids.size}"
                 store.save()
                 viewport.removeView(outgoing)
                 reset(incoming!!)
@@ -625,66 +715,114 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
 
     fun edit(s: HomeStore.Stack) {
         if (dialog != null) return
+        val actions = linkedMapOf<String, () -> Unit>()
+        if (s.ids.size > 1) actions["Edit stack"] = { openMemberEditor(s) }
+        if (s.ids.isEmpty()) actions["Add widget"] = { pick(s) }
+        actions["Resize"] = { resize(s) }
+        actions["Rename"] = { rename(s) }
+        actions[if (s.page == 0) "Move to home" else "Move to widgets"] = {
+            val page = 1 - s.page
+            val at = store.findFree(s, page, s.w, s.h)
+            if (at == null) Style.toast(activity, "No room on that page")
+            else {
+                store.move(s, page, at[0], at[1])
+                activity.pages.show(page, false)
+                render()
+            }
+        }
+        if (s.ids.size > 1) actions["Remove shown widget"] = { confirmRemove(s, s.ids[s.selected]) }
+        actions[if (s.ids.size > 1) "Remove stack" else "Remove widget"] = { confirmRemove(s) }
         show(
             Glass.Builder(activity)
-                .setTitle(s.name)
-                .setItems(
-                    arrayOf(
-                        "Add widget",
-                        "Choose widget",
-                        "Resize",
-                        "Rename",
-                        if (s.page == 0) "Move to home" else "Move to widgets",
-                        "Remove current widget",
-                        "Delete stack",
-                    )
-                ) { v: DialogInterface?, n: Int ->
-                    afterDialog {
-                        if (n == 0) {
-                            pick(s)
-                        } else if (n == 1) {
-                            chooseWidget(s)
-                        } else if (n == 2) {
-                            resize(s)
-                        } else if (n == 3) {
-                            rename(s)
-                        } else if (n == 4) {
-                            val page = 1 - s.page
-                            val at = store.findFree(s, page, s.w, s.h)
-                            if (at == null) {
-                                Style.toast(activity, "No room on that page")
-                            } else {
-                                store.move(s, page, at[0], at[1])
-                                activity.pages.show(page, false)
-                                render()
-                            }
-                        } else if (n == 5 && !s.ids.isEmpty()) {
-                            val id = s.ids.removeAt(Math.floorMod(s.selected, s.ids.size))
-                            if (id > 0) host.deleteAppWidgetId(id)
-                            store.save()
-                            render()
-                        } else if (n == 6) {
-                            show(
-                                Glass.Builder(activity)
-                                    .setTitle("Delete stack?")
-                                    .setMessage("Removes its widgets from Butler Home.")
-                                    .setPositiveButton("Delete") { d: DialogInterface?, w: Int ->
-                                        store.stacks.remove(s)
-                                        for (id in s.ids) {
-                                            if (id > 0) host.deleteAppWidgetId(id)
-                                        }
-                                        if (s.key == store.pendingStack()) cancelPending()
-                                        store.save()
-                                        render()
-                                    }
-                                    .setNegativeButton("Cancel", null)
-                                    .create()
-                            )
-                        }
-                    }
+                .setTitle(tileName(s))
+                .setItems(actions.keys.toTypedArray()) { _, index ->
+                    afterDialog { actions.values.elementAt(index)() }
                 }
                 .create()
         )
+    }
+
+    private fun confirmRemove(s: HomeStore.Stack, member: Int? = null) {
+        val subject = if (member == null && s.ids.size > 1) "stack and its widgets" else "widget"
+        show(
+            Glass.Builder(activity)
+                .setTitle("Remove $subject?")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Remove") { _, _ ->
+                    val removed = if (member == null) s.ids.toList() else listOf(member)
+                    s.ids.removeAll(removed.toSet())
+                    if (s.ids.isEmpty()) store.stacks.remove(s)
+                    s.selected = s.selected.coerceAtMost(s.ids.lastIndex).coerceAtLeast(0)
+                    store.save()
+                    if (
+                        s.key == store.pendingStack() &&
+                            (member == null ||
+                                member == store.prefs.getInt("pendingReplacement", 0))
+                    )
+                        cancelPending()
+                    for (id in removed) if (id > 0) host.deleteAppWidgetId(id)
+                    render()
+                }
+                .create()
+        )
+    }
+
+    private fun memberEditor(s: HomeStore.Stack): View {
+        val body = Style.col(activity)
+        body.background = Style.shape(activity, Style.CARD, 18)
+        val rows = Style.col(activity)
+        val scroll = ScrollView(activity).apply { addView(rows) }
+        body.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        for ((index, id) in s.ids.withIndex()) {
+            val row = Style.row(activity)
+            val name = widgetName(id)
+            val label =
+                Style.button(activity, name, "Show or drag $name") {
+                    s.selected = index
+                    store.save()
+                    closeMemberEditor()
+                    render()
+                }
+            label.textSize = 16f
+            label.isSelected = index == s.selected
+            label.setOnLongClickListener {
+                activity.beginMove(it, s, id)
+                true
+            }
+            row.addView(label, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(
+                Style.button(activity, "↗", "Move $name out of stack") {
+                    if (store.detach(s, id)) render()
+                    else Style.toast(activity, "No room on this page")
+                }
+            )
+            row.setOnDragListener { view, event ->
+                val drag =
+                    event.localState as? HomeActivity.DragItem ?: return@setOnDragListener false
+                val moved = drag.widgetId ?: return@setOnDragListener false
+                if (drag.placement !== s) return@setOnDragListener false
+                when (event.action) {
+                    DragEvent.ACTION_DRAG_ENTERED -> view.alpha = .65f
+                    DragEvent.ACTION_DRAG_EXITED,
+                    DragEvent.ACTION_DRAG_ENDED -> view.alpha = 1f
+                    DragEvent.ACTION_DROP -> {
+                        store.reorder(s, moved, index)
+                        view.post { render() }
+                    }
+                }
+                true
+            }
+            rows.addView(row)
+        }
+        body.addView(
+            Style.button(activity, "Done", "Done editing stack") {
+                    closeMemberEditor()
+                    render()
+                }
+                .apply { textSize = 14f },
+            LinearLayout.LayoutParams(-1, Style.dp(activity, 36f)),
+        )
+        return body
     }
 
     private fun rename(s: HomeStore.Stack) {
@@ -694,7 +832,7 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
         Style.pad(input, 20)
         show(
             Glass.Builder(activity)
-                .setTitle("Stack name")
+                .setTitle("Name")
                 .setView(input)
                 .setPositiveButton("Save") { d: DialogInterface?, n: Int ->
                     val name = input.text.toString().trim { it <= ' ' }
@@ -727,19 +865,19 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
         columns.maxValue = 4
         columns.value = s.w
         columns.wrapSelectorWheel = false
-        columns.contentDescription = "Stack columns"
+        columns.contentDescription = "Widget columns"
         rows.minValue = 1
         rows.maxValue = 6
         rows.value = s.h
         rows.wrapSelectorWheel = false
-        rows.contentDescription = "Stack rows"
+        rows.contentDescription = "Widget rows"
         row.addView(columns, LinearLayout.LayoutParams(0, -2, 1f))
         row.addView(Style.text(activity, "×", 22, Style.INK))
         row.addView(rows, LinearLayout.LayoutParams(0, -2, 1f))
         body.addView(row)
         val size =
             Glass.Builder(activity)
-                .setTitle("Stack dimensions")
+                .setTitle("Widget size")
                 .setView(body)
                 .setPositiveButton("Resize", null)
                 .setNeutralButton("Fit selected widget", null)
@@ -775,27 +913,7 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
         show(size)
     }
 
-    private fun chooseWidget(s: HomeStore.Stack) {
-        val names = arrayOfNulls<String>(s.ids.size)
-        for (i in names.indices) {
-            val p = manager.getAppWidgetInfo(s.ids[i])
-            names[i] = if (p == null) "Unavailable widget" else p.loadLabel(activity.packageManager)
-        }
-        show(
-            Glass.Builder(activity)
-                .setTitle("Show widget")
-                .setSingleChoiceItems(names, s.selected) { d: DialogInterface, n: Int ->
-                    s.selected = n
-                    store.save()
-                    render()
-                    d.dismiss()
-                }
-                .create()
-        )
-    }
-
-    @JvmOverloads
-    fun pick(stack: HomeStore.Stack, replacement: Int = 0) {
+    fun pick(stack: HomeStore.Stack? = null, replacement: Int = 0, page: Int = stack?.page ?: 0) {
         if (dialog != null) return
         if (store.pending() != -1) {
             pendingMenu()
@@ -808,7 +926,7 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
         lateinit var picker: AlertDialog
         val contents =
             WidgetPicker(activity, providers) { provider: AppWidgetProviderInfo ->
-                afterDialog { beginBind(stack, provider, replacement) }
+                afterDialog { beginBind(stack, provider, replacement, page) }
                 picker.dismiss()
             }
         picker =
@@ -847,9 +965,20 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
     }
 
     @JvmOverloads
-    fun beginBind(stack: HomeStore.Stack, provider: AppWidgetProviderInfo, replacement: Int = 0) {
+    fun beginBind(
+        stack: HomeStore.Stack?,
+        provider: AppWidgetProviderInfo,
+        replacement: Int = 0,
+        page: Int = stack?.page ?: 0,
+    ) {
         if (store.pending() != -1) return
-        if (stack.ids.isEmpty() && stack.autoSize) {
+        if (stack == null) {
+            val (w, h) = WidgetSizing.preferred(activity, provider)
+            if (store.findFree(null, page, w, h) == null) {
+                Style.toast(activity, "No free space for this widget")
+                return
+            }
+        } else if (stack.ids.isEmpty() && stack.autoSize) {
             val size = WidgetSizing.preferred(activity, provider)
             if (!WidgetSizing.fit(activity, stack, size[0], size[1])) {
                 Style.toast(activity, "No free space for this widget")
@@ -857,7 +986,12 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
             }
         }
         val id = host.allocateAppWidgetId()
-        store.pending(id, stack.key, replacement, provider.provider.flattenToString())
+        store.pending(
+            id,
+            stack?.key ?: "new:$page",
+            replacement,
+            provider.provider.flattenToString(),
+        )
         try {
             if (
                 manager.bindAppWidgetIdIfAllowed(id, provider.profile, provider.provider, Bundle())
@@ -924,20 +1058,26 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
 
     private fun finishPending() {
         val id = store.pending()
-        val stack = store.find(store.pendingStack())
         if (id < 0) return
-        if (stack == null || manager.getAppWidgetInfo(id) == null) {
+        val key = store.pendingStack()
+        val info = manager.getAppWidgetInfo(id)
+        val page = newPage(key)
+        val replacement = store.prefs.getInt("pendingReplacement", 0)
+        val stack =
+            store.stacks.firstOrNull { id in it.ids }
+                ?: if (page != null && info != null) {
+                    val (width, height) = WidgetSizing.preferred(activity, info)
+                    store.standalone(page, width, height)?.also { store.stacks.add(it) }
+                } else if (replacement < -1) store.stacks.firstOrNull { replacement in it.ids }
+                else store.find(key)
+        if (stack == null || info == null) {
             cancelPending()
             return
         }
-        val replacement = store.prefs.getInt("pendingReplacement", 0)
         stack.selected = RestoredWidgets.place(stack.ids, id, replacement)
         store.prefs
             .edit()
-            .putString(
-                "widgetProvider$id",
-                manager.getAppWidgetInfo(id)?.provider?.flattenToString(),
-            )
+            .putString("widgetProvider$id", info.provider.flattenToString())
             .remove("widgetProvider$replacement")
             .apply()
         store.save()
@@ -953,6 +1093,13 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
         render()
     }
 
+    private fun newPage(key: String?): Int? =
+        when (key) {
+            "new:0" -> 0
+            "new:1" -> 1
+            else -> null
+        }
+
     private fun resumePending() {
         val id = store.pending()
         if (id == -1) return
@@ -960,14 +1107,15 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
             configure(id)
             return
         }
+        val page = newPage(store.pendingStack())
         val s = store.find(store.pendingStack())
         val provider = store.prefs.getString("pendingProvider", "")
         val replacement = store.prefs.getInt("pendingReplacement", 0)
         cancelPending()
-        if (s != null) {
+        if (s != null || page != null) {
             for (p in manager.installedProviders) {
                 if (p.provider.flattenToString() == provider) {
-                    beginBind(s, p, replacement)
+                    beginBind(s, p, replacement, page ?: s!!.page)
                     return
                 }
             }
