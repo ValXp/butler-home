@@ -190,6 +190,10 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
     }
 
     private fun widgetView(container: FrameLayout, stack: HomeStore.Stack, id: Int): View {
+        if (id < -1)
+            return RestoredWidgets.button(activity, id, { pick(stack, id) }) { provider ->
+                if (store.pending() != -1) pendingMenu() else beginBind(stack, provider, id)
+            }
         val info = manager.getAppWidgetInfo(id)
         if (info == null) {
             val unavailable = Style.text(activity, "Widget unavailable", 14, Style.MUTED)
@@ -656,7 +660,7 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
                             }
                         } else if (n == 5 && !s.ids.isEmpty()) {
                             val id = s.ids.removeAt(Math.floorMod(s.selected, s.ids.size))
-                            host.deleteAppWidgetId(id)
+                            if (id > 0) host.deleteAppWidgetId(id)
                             store.save()
                             render()
                         } else if (n == 6) {
@@ -667,7 +671,7 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
                                     .setPositiveButton("Delete") { d: DialogInterface?, w: Int ->
                                         store.stacks.remove(s)
                                         for (id in s.ids) {
-                                            host.deleteAppWidgetId(id)
+                                            if (id > 0) host.deleteAppWidgetId(id)
                                         }
                                         if (s.key == store.pendingStack()) cancelPending()
                                         store.save()
@@ -790,7 +794,8 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
         )
     }
 
-    fun pick(stack: HomeStore.Stack) {
+    @JvmOverloads
+    fun pick(stack: HomeStore.Stack, replacement: Int = 0) {
         if (dialog != null) return
         if (store.pending() != -1) {
             pendingMenu()
@@ -803,7 +808,7 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
         lateinit var picker: AlertDialog
         val contents =
             WidgetPicker(activity, providers) { provider: AppWidgetProviderInfo ->
-                afterDialog { beginBind(stack, provider) }
+                afterDialog { beginBind(stack, provider, replacement) }
                 picker.dismiss()
             }
         picker =
@@ -841,7 +846,8 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
         return app + " · " + p.loadLabel(activity.packageManager)
     }
 
-    fun beginBind(stack: HomeStore.Stack, provider: AppWidgetProviderInfo) {
+    @JvmOverloads
+    fun beginBind(stack: HomeStore.Stack, provider: AppWidgetProviderInfo, replacement: Int = 0) {
         if (store.pending() != -1) return
         if (stack.ids.isEmpty() && stack.autoSize) {
             val size = WidgetSizing.preferred(activity, provider)
@@ -851,11 +857,7 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
             }
         }
         val id = host.allocateAppWidgetId()
-        store.pending(id, stack.key)
-        store.prefs
-            .edit()
-            .putString("pendingProvider", provider.provider.flattenToString())
-            .commit()
+        store.pending(id, stack.key, replacement, provider.provider.flattenToString())
         try {
             if (
                 manager.bindAppWidgetIdIfAllowed(id, provider.profile, provider.provider, Bundle())
@@ -928,9 +930,16 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
             cancelPending()
             return
         }
-        if (!stack.ids.contains(id)) stack.ids.add(id)
-        stack.selected = stack.ids.indexOf(id)
-        val p = manager.getAppWidgetInfo(id)
+        val replacement = store.prefs.getInt("pendingReplacement", 0)
+        stack.selected = RestoredWidgets.place(stack.ids, id, replacement)
+        store.prefs
+            .edit()
+            .putString(
+                "widgetProvider$id",
+                manager.getAppWidgetInfo(id)?.provider?.flattenToString(),
+            )
+            .remove("widgetProvider$replacement")
+            .apply()
         store.save()
         store.clearPending()
         activity.pages.show(stack.page, false)
@@ -953,11 +962,12 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
         }
         val s = store.find(store.pendingStack())
         val provider = store.prefs.getString("pendingProvider", "")
+        val replacement = store.prefs.getInt("pendingReplacement", 0)
         cancelPending()
         if (s != null) {
             for (p in manager.installedProviders) {
                 if (p.provider.flattenToString() == provider) {
-                    beginBind(s, p)
+                    beginBind(s, p, replacement)
                     return
                 }
             }

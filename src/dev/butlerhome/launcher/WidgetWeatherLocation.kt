@@ -28,7 +28,7 @@ internal class WidgetWeatherLocation(
     private val locations: LocationManager? = home.getSystemService(LocationManager::class.java)
     private val keyguard: KeyguardManager? = home.getSystemService(KeyguardManager::class.java)
     private val power: PowerManager? = home.getSystemService(PowerManager::class.java)
-    private val preferences: SharedPreferences = home.getSharedPreferences("weather_location", 0)
+    private val preferences: SharedPreferences = HomeSettings.preferences(home, "weather_location")
     private val main = Handler(Looper.getMainLooper())
     private var retryDelay = FIRST_RETRY_MS
     private var visited = false

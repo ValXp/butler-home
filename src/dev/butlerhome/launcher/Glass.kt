@@ -14,7 +14,7 @@ import java.util.function.Consumer
 
 /** Owns the launcher surfaces and keeps them in sync with the current material settings. */
 internal class Glass(private val context: Context) {
-    private val prefs = context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
+    private val prefs = HomeSettings.preferences(context, "appearance")
     private val surfaces = ArrayList<WeakReference<LiquidGlass>>()
     private val windows = ArrayList<WindowMaterial>()
     private val imageWorker = Executors.newSingleThreadExecutor()

@@ -965,7 +965,7 @@ internal class HomeActivity : Activity() {
     }
 
     private fun hiddenApps(): Set<String?> {
-        return getSharedPreferences("drawer", 0).getStringSet("hidden", emptySet()).orEmpty()
+        return HomeSettings.preferences(this, "drawer").getStringSet("hidden", emptySet()).orEmpty()
     }
 
     private fun hiddenAppsDialog() {
@@ -981,7 +981,10 @@ internal class HomeActivity : Activity() {
     }
 
     private fun saveHidden(chosen: Set<String?>) {
-        getSharedPreferences("drawer", 0).edit().putStringSet("hidden", HashSet(chosen)).apply()
+        HomeSettings.preferences(this, "drawer")
+            .edit()
+            .putStringSet("hidden", HashSet(chosen))
+            .apply()
         filter()
     }
 
@@ -1783,6 +1786,8 @@ internal class HomeActivity : Activity() {
                 if (rotation.configured()) "Wallpaper rotation" else "Set up glass wallpaper",
                 "Hidden apps",
                 "Dock size",
+                "Export settings",
+                "Import settings",
                 "Weather location",
             )
         if (!CompanionConfig.ENABLED) names = names.copyOf(names.size - 1)
@@ -1802,7 +1807,9 @@ internal class HomeActivity : Activity() {
 
                     3 -> rotationSettings()
                     4 -> hiddenAppsDialog()
-                    6 -> weatherLocation!!.settings()
+                    6 -> SettingsDocuments.open(this, export = true)
+                    7 -> SettingsDocuments.open(this, export = false)
+                    8 -> weatherLocation!!.settings()
                     5 -> chooseDockSize()
                 }
             }
@@ -2484,6 +2491,7 @@ internal class HomeActivity : Activity() {
 
     override fun onActivityResult(q: Int, r: Int, d: Intent?) {
         super.onActivityResult(q, r, d)
+        if (SettingsDocuments.result(this, q, r, d)) return
         if (q == REQUEST_UNINSTALL) {
             finishUninstall(r)
             return

@@ -88,7 +88,8 @@ internal class WallpaperRotation(c: Context, @JvmField val clock: Clock, @JvmFie
     )
 
     @JvmField val context: Context = c.applicationContext
-    @JvmField val prefs: SharedPreferences = context.getSharedPreferences("wallpaper_rotation", 0)
+    private val settingsGeneration = HomeSettings.restoreGeneration
+    @JvmField val prefs: SharedPreferences = HomeSettings.preferences(context, "wallpaper_rotation")
     private val main = Handler(Looper.getMainLooper())
 
     @Volatile private var generation = 0
@@ -310,60 +311,75 @@ internal class WallpaperRotation(c: Context, @JvmField val clock: Clock, @JvmFie
                 }
                 output.fd.sync()
             }
-            if (closed || !allowed.asBoolean || (!choosing && !enabled())) {
-                nextFile.delete()
-                return Result(null, null, false)
-            }
-            val wallpaperId = sink.apply(crop)
-            if (wallpaperId <= 0) {
-                throw IOException("Android did not apply the wallpaper. The last image is kept.")
-            }
-            val saved =
-                prefs
-                    .edit()
-                    .putString("tree", tree.toString())
-                    .putString("source", selected.toString())
-                    .putString("file", nextFile.name)
-                    .putInt("wallpaperId", wallpaperId)
-                    .putInt("width", screenWidth)
-                    .putInt("height", screenHeight)
-                    .putLong("changedAt", now)
-                    .putLong("nextAt", now + INTERVAL)
-                    .putBoolean("enabled", choosing || enabled())
-                    .remove("error")
-                    .commit()
-            if (!saved) {
-                throw IOException(
-                    "Wallpaper applied, but rotation could not be saved. Reopen the folder chooser."
-                )
-            }
-            val key = nextFile.name
-            val cached = directory.listFiles()
-            if (cached != null)
-                for (file in cached) {
-                    if (file != nextFile) file.delete()
+            // A restore can finish while a previous folder's image is being decoded.
+            synchronized(HomeSettings::class.java) {
+                if (
+                    settingsGeneration != HomeSettings.restoreGeneration ||
+                        closed ||
+                        !allowed.asBoolean ||
+                        (!choosing && !enabled())
+                ) {
+                    nextFile.delete()
+                    return Result(null, null, false)
                 }
-            if (choosing && !oldTree!!.isEmpty() && (oldTree != tree.toString())) {
-                release(Uri.parse(oldTree))
+                val wallpaperId = sink.apply(crop)
+                if (wallpaperId <= 0) {
+                    throw IOException(
+                        "Android did not apply the wallpaper. The last image is kept."
+                    )
+                }
+                val saved =
+                    prefs
+                        .edit()
+                        .putString("tree", tree.toString())
+                        .putString("source", selected.toString())
+                        .putString("file", nextFile.name)
+                        .putInt("wallpaperId", wallpaperId)
+                        .putInt("width", screenWidth)
+                        .putInt("height", screenHeight)
+                        .putLong("changedAt", now)
+                        .putLong("nextAt", now + INTERVAL)
+                        .putBoolean("enabled", choosing || enabled())
+                        .remove("error")
+                        .commit()
+                if (!saved) {
+                    throw IOException(
+                        "Wallpaper applied, but rotation could not be saved. Reopen the folder chooser."
+                    )
+                }
+                val key = nextFile.name
+                val cached = directory.listFiles()
+                if (cached != null)
+                    for (file in cached) {
+                        if (file != nextFile) file.delete()
+                    }
+                if (choosing && !oldTree!!.isEmpty() && (oldTree != tree.toString())) {
+                    release(Uri.parse(oldTree))
+                }
+                schedule(context)
+                cachedFrame = Frame(prepared, key, screenWidth, screenHeight)
+                return Result(cachedFrame, null, true)
             }
-            schedule(context)
-            cachedFrame = Frame(prepared, key, screenWidth, screenHeight)
-            return Result(cachedFrame, null, true)
         } catch (error: Exception) {
+            val message: String
             // Keep the last-good cache and current folder on failed selection/rotation.
             if (nextFile != null && nextFile.name != prefs.getString("file", "")) nextFile.delete()
-            if (choosing && tree.toString() != oldTree) release(tree)
-            val message =
-                if (error.message == null) {
-                    "Wallpaper unavailable; the last image is kept."
-                } else {
-                    error.message!!
-                }
-            prefs
-                .edit()
-                .putString("error", message)
-                .putLong("nextAt", clock.now() + INTERVAL)
-                .commit()
+            synchronized(HomeSettings::class.java) {
+                if (settingsGeneration != HomeSettings.restoreGeneration)
+                    return Result(null, null, false)
+                if (choosing && tree.toString() != oldTree) release(tree)
+                message =
+                    if (error.message == null) {
+                        "Wallpaper unavailable; the last image is kept."
+                    } else {
+                        error.message!!
+                    }
+                prefs
+                    .edit()
+                    .putString("error", message)
+                    .putLong("nextAt", clock.now() + INTERVAL)
+                    .commit()
+            }
             var old: Frame? = null
             try {
                 old = load(screenWidth, screenHeight)
@@ -487,7 +503,7 @@ internal class WallpaperRotation(c: Context, @JvmField val clock: Clock, @JvmFie
 
         @JvmStatic
         fun schedule(context: Context) {
-            val prefs = context.getSharedPreferences("wallpaper_rotation", 0)
+            val prefs = HomeSettings.preferences(context, "wallpaper_rotation")
             val jobs = context.getSystemService(JobScheduler::class.java)
             if (!prefs.getBoolean("enabled", false) || prefs.getString("tree", "")!!.isEmpty()) {
                 jobs.cancel(JOB)

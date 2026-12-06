@@ -8,7 +8,9 @@ import org.json.JSONException
 import org.json.JSONObject
 
 /** Local layout only. Existing widget IDs and dock order survive schema upgrades. */
-internal class HomeStore(context: Context) {
+internal class HomeStore(@JvmField val prefs: android.content.SharedPreferences) {
+    constructor(context: Context) : this(HomeSettings.preferences(context, "layout"))
+
     open class Placement {
         @JvmField var key: String = UUID.randomUUID().toString()
         @JvmField var page = 1
@@ -37,7 +39,6 @@ internal class HomeStore(context: Context) {
         lateinit var component: String
     }
 
-    @JvmField val prefs = context.getSharedPreferences("layout", Context.MODE_PRIVATE)
     @JvmField val dock = ArrayList<String>()
     @JvmField val stacks = ArrayList<Stack>()
     @JvmField val icons = ArrayList<Icon>()
@@ -256,12 +257,25 @@ internal class HomeStore(context: Context) {
 
     fun pending() = prefs.getInt("pendingId", -1)
 
-    fun pending(id: Int, key: String?) {
-        prefs.edit().putInt("pendingId", id).putString("pendingStack", key).commit()
+    @JvmOverloads
+    fun pending(id: Int, key: String?, replacement: Int = 0, provider: String? = null) {
+        prefs
+            .edit()
+            .putInt("pendingId", id)
+            .putString("pendingStack", key)
+            .putInt("pendingReplacement", replacement)
+            .putString("pendingProvider", provider)
+            .commit()
     }
 
     fun clearPending() {
-        prefs.edit().remove("pendingId").remove("pendingStack").remove("pendingProvider").commit()
+        prefs
+            .edit()
+            .remove("pendingId")
+            .remove("pendingStack")
+            .remove("pendingProvider")
+            .remove("pendingReplacement")
+            .commit()
     }
 
     fun pendingStack() = prefs.getString("pendingStack", "").orEmpty()
