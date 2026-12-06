@@ -1,0 +1,64 @@
+# Butler Home
+
+An Android 11+ home screen with an alphabetical app drawer, a customizable dock,
+stacked widgets, and optional rotating wallpaper. Swipe left for apps, right for
+widgets, and hold empty space to edit. Your dock starts empty. No account or
+internet connection is required.
+
+## Install or switch back
+
+On your phone, download the signed APK from this repository’s Releases page.
+Open it and, if Android asks, allow that browser or file manager to install the
+app. Open Butler Home, hold empty space, and select **⋯ → Use as home**.
+To switch back, choose your previous launcher under **Settings → Apps →
+Default apps → Home app**. The exact wording varies by phone.
+
+## Build
+
+On Linux or macOS, install Python 3.8+, JDK 17, Android SDK Platform 36, and
+Android SDK Build-Tools 36.0.0. Set ANDROID_HOME to the SDK directory. Run
+the following commands in the project directory. The build runs offline once
+the SDK tools are installed.
+
+```sh
+python3 build.py
+tools="$ANDROID_HOME/build-tools/36.0.0"
+# First build only. Keep the key and password for future updates.
+keytool -genkeypair -alias home -keyalg EC -groupname secp256r1 -validity 10000 \
+  -storetype PKCS12 -keystore ~/butler-home-release.p12
+"$tools/apksigner" sign --ks ~/butler-home-release.p12 \
+  --out build/butler-home.apk build/butler-home-unsigned.apk
+"$tools/apksigner" verify --verbose build/butler-home.apk
+```
+
+To install by USB with Android platform-tools, enable USB debugging and run
+`adb install -r build/butler-home.apk`. Updates need the original app ID and
+signing key. A differently signed APK with the same ID cannot update an
+existing install. Removing a launcher erases its saved layout.
+
+## Optional companion integration
+
+The default build runs on its own. A compatible companion can open the
+notification shade on a downward swipe, refresh its visible energy widget,
+and receive approximate location for its weather widget with Android permission.
+It also receives widget page-entry signals. For an existing deployment, create
+`local/profile.json` using the deployment’s original IDs and build with
+`python3 build.py --profile local/profile.json`. Example values:
+
+```json
+{"applicationId": "org.example.home", "companionPackage": "org.example.companion"}
+```
+
+The companion must implement the launcher receiver and widget contract in the
+source and use the same signing identity. The private profile and signing
+material stay outside Git. Omit the companion setting for standalone builds.
+
+## Renderer test
+
+```sh
+mkdir -p build/test
+javac -d build/test src/dev/butlerhome/launcher/BoxBlur.java tests/BoxBlurTest.java
+java -cp build/test dev.butlerhome.launcher.BoxBlurTest
+```
+
+Released under the MIT License.

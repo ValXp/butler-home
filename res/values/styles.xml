@@ -1,0 +1,22 @@
+<resources><style name="HomeTheme" parent="android:style/Theme.Material.NoActionBar">
+  <item name="android:windowShowWallpaper">true</item><item name="android:windowBackground">@android:color/transparent</item>
+  <item name="android:fontFamily">sans</item><item name="android:colorAccent">#0a84ff</item>
+  <item name="android:windowLightStatusBar">false</item><item name="android:windowLightNavigationBar">false</item>
+  <item name="android:windowActionModeOverlay">true</item>
+</style>
+<style name="GlassDialog" parent="android:style/Theme.Material.Dialog.Alert">
+  <item name="android:windowIsTranslucent">true</item>
+  <item name="android:windowBackground">@android:color/transparent</item>
+  <item name="android:colorAccent">#a9ceff</item>
+  <item name="android:fontFamily">sans</item>
+  <item name="android:windowMinWidthMajor">90%</item>
+  <item name="android:windowMinWidthMinor">90%</item>
+</style>
+<style name="GlassDock" parent="android:style/Theme.Material.Dialog.NoActionBar">
+  <item name="android:windowIsTranslucent">true</item>
+  <item name="android:windowBackground">@android:color/transparent</item>
+  <item name="android:backgroundDimEnabled">false</item>
+  <item name="android:windowNoTitle">true</item>
+  <item name="android:windowCloseOnTouchOutside">false</item>
+  <item name="android:windowElevation">0dp</item>
+</style></resources>
