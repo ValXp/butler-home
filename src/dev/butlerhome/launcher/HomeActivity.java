@@ -190,8 +190,8 @@ public class HomeActivity extends Activity {
         if(showing&&focused)for(HomeStore.Stack stack:store.stacks){
             if(stack.page!=0||stack.ids.isEmpty())continue;
             android.appwidget.AppWidgetProviderInfo info=widgets.manager.getAppWidgetInfo(stack.ids.get(Math.floorMod(stack.selected,stack.ids.size())));
-            if(info!=null&&(Companion.PACKAGE + ".EnergyWidget".equals(info.provider.getClassName())||
-                Companion.PACKAGE + ".EnergyWideWidget".equals(info.provider.getClassName()))){visible=true;break;}
+            if(info!=null&&((Companion.PACKAGE + ".EnergyWidget").equals(info.provider.getClassName())||
+                (Companion.PACKAGE + ".EnergyWideWidget").equals(info.provider.getClassName()))){visible=true;break;}
         }
         if(energyVisible==visible)return;
         energyVisible=visible;main.removeCallbacks(visibleEnergyTick);
