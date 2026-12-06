@@ -2,7 +2,9 @@
 
 An Android 11+ home screen with an alphabetical app drawer, a customizable dock,
 stacked widgets, and optional rotating wallpaper. Swipe left for apps, right for
-widgets, and hold empty space to edit. Your dock starts empty. No account or
+widgets, and hold empty space to edit. On a tall widget page, swipe up or down
+on an ordinary widget or in the space around a stack. Swipe inside a list to
+scroll its contents, or inside a stack to switch widgets. Your dock starts empty. No account or
 internet connection is required.
 
 ## Install or switch back
@@ -101,4 +103,16 @@ mkdir -p build/test
 kotlinc -classpath "$json:$sdk" "$src/HomeSettings.kt" "$src/HomeStore.kt" "$src/SettingsBackup.kt" "$src/RestoredWidgets.kt" \
   tests/SettingsBackupTest.kt -d build/test/settings.jar
 kotlin -classpath "build/test/settings.jar:$json:$sdk" dev.butlerhome.launcher.SettingsBackupTestKt
+```
+
+## Widget scrolling test
+
+Build the isolated gesture test, sign it with a test key, and run it on a lab
+device. The test dispatches touch events inside its own process.
+
+```sh
+python3 tests/build_widget_scroll_fixture.py
+"$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks /path/to/test-key.p12 build/widget-scroll-test.apk
+adb install -r build/widget-scroll-test.apk
+adb shell am instrument -w dev.butlerhome.scrollfixture/.WidgetScrollInstrumentation
 ```

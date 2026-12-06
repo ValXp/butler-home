@@ -8,8 +8,10 @@ import android.os.Build
 import android.view.DragEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.ScrollView
+import android.widget.SeekBar
 import dev.butlerhome.launcher.HomeActivity.DragItem
 import dev.butlerhome.launcher.HomeStore.Placement
 import java.util.Arrays
@@ -361,9 +363,12 @@ internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGrou
         }
     }
 
-    /** Widget gestures belong to the stack; blank margins can scroll the page. */
+    /** Static widgets share vertical drags with the page. Interactive content keeps its gesture. */
     internal class WidgetScroll(a: HomeActivity, val grid: GridSurface) : ScrollView(a) {
         private var childGesture = false
+        private var downX = 0f
+        private var downY = 0f
+        private val touchSlop = ViewConfiguration.get(a).scaledTouchSlop
 
         init {
             isFillViewport = true
@@ -376,24 +381,53 @@ internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGrou
             }
         }
 
-        override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
-            if (e.actionMasked == MotionEvent.ACTION_DOWN) {
-                childGesture = false
-                for (i in 0..<grid.childCount) {
-                    val v = grid.getChildAt(i)
+        private fun ownsWidgetGesture(view: View, x: Float, y: Float): Boolean {
+            if (view is WidgetPanel.StackTouch && view.stack.ids.size > 1) return true
+            if (
+                view is SeekBar ||
+                    view.canScrollVertically(1) || view.canScrollVertically(-1) ||
+                    view.canScrollHorizontally(1) || view.canScrollHorizontally(-1)
+            ) {
+                return true
+            }
+            if (view is ViewGroup) {
+                for (index in view.childCount - 1 downTo 0) {
+                    val child = view.getChildAt(index)
+                    val childX = x + view.scrollX - child.x
+                    val childY = y + view.scrollY - child.y
                     if (
-                        e.x >= v.left &&
-                            e.x < v.right &&
-                            e.y + scrollY >= v.top &&
-                            e.y + scrollY < v.bottom
+                        child.visibility == VISIBLE &&
+                            childX >= 0 && childX < child.width &&
+                            childY >= 0 && childY < child.height
                     ) {
-                        childGesture = true
-                        break
+                        return ownsWidgetGesture(child, childX, childY)
                     }
+                }
+            }
+            return false
+        }
+
+        override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = e.x
+                    downY = e.y
+                    childGesture = !grid.activity.editing &&
+                        ownsWidgetGesture(grid, downX - grid.x, downY + scrollY - grid.y)
+                }
+                MotionEvent.ACTION_POINTER_DOWN -> childGesture = true
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = abs(e.x - downX)
+                    val dy = abs(e.y - downY)
+                    if (dx > touchSlop && dx >= dy) childGesture = true
                 }
             }
             return !childGesture && super.onInterceptTouchEvent(e)
         }
+
+        // A provider list keeps its swipe even after it reaches the end of its content.
+        override fun onStartNestedScroll(child: View, target: View, axes: Int): Boolean =
+            !childGesture && super.onStartNestedScroll(child, target, axes)
 
         override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
             super.onSizeChanged(w, h, ow, oh)
