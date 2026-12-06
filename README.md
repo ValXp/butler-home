@@ -15,8 +15,8 @@ Default apps → Home app**. The exact wording varies by phone.
 
 ## Build
 
-On Linux or macOS, install Python 3.8+, JDK 17, Android SDK Platform 36, and
-Android SDK Build-Tools 36.0.0. Set ANDROID_HOME to the SDK directory. Run
+On Linux or macOS, install Python 3.8+, JDK 17, the Kotlin 2.2.21 command-line compiler, Android SDK Platform 36, and
+Android SDK Build-Tools 36.0.0. Put the Kotlin distribution’s `bin` directory on PATH and set ANDROID_HOME to the SDK directory. Run
 the following commands in the project directory. The build runs offline once
 the SDK tools are installed.
 
@@ -57,8 +57,9 @@ material stay outside Git. Omit the companion setting for standalone builds.
 
 ```sh
 mkdir -p build/test
-javac -d build/test src/dev/butlerhome/launcher/BoxBlur.java tests/BoxBlurTest.java
-java -cp build/test dev.butlerhome.launcher.BoxBlurTest
+kotlinc src/dev/butlerhome/launcher/BoxBlur.kt -d build/test
+javac -cp build/test -d build/test tests/BoxBlurTest.java
+kotlin -cp build/test dev.butlerhome.launcher.BoxBlurTest
 ```
 
 Released under the MIT License.

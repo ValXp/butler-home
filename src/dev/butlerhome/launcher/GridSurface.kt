@@ -1,0 +1,403 @@
+package dev.butlerhome.launcher
+
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.RectF
+import android.os.Build
+import android.view.DragEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ScrollView
+import dev.butlerhome.launcher.HomeActivity.DragItem
+import dev.butlerhome.launcher.HomeStore.Placement
+import java.util.Arrays
+import java.util.Stack
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+/** The grid is visible only while editing. Collision checks use persisted cells. */
+internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGroup(activity) {
+    private var rows: Int = HomeStore.HOME_ROWS
+    private var baseHeight = 0
+    private var gridWidth = 0
+    private var editorClearance = 0
+    private var renderGeneration = 0
+    private var blankX = 0f
+    private var blankY = 0f
+    private var shadeGesture = false
+    private var hoverX = -1
+    private var hoverY = -1
+    private var dragging: DragItem? = null
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        // Only touches unclaimed by child widgets arrive here. Never intercept provider gestures.
+        if (CompanionConfig.ENABLED && page == 1 && !activity.editing) {
+            val action = event.actionMasked
+            if (action == MotionEvent.ACTION_DOWN) {
+                blankX = event.x
+                blankY = event.y
+                shadeGesture = false
+            }
+            if (action == MotionEvent.ACTION_MOVE) {
+                val dx = event.x - blankX
+                val dy = event.y - blankY
+                if (dy > Style.dp(activity, 24f) && dy > abs(dx.toDouble()) * 1.5f) {
+                    shadeGesture = true
+                    cancelLongPress()
+                    parent.requestDisallowInterceptTouchEvent(true)
+                }
+            }
+            if (action == MotionEvent.ACTION_UP && shadeGesture) {
+                shadeGesture = false
+                if (event.y - blankY > Style.dp(activity, 64f)) activity.openNotifications()
+                return true
+            }
+            if (action == MotionEvent.ACTION_CANCEL) shadeGesture = false
+        }
+        return super.onTouchEvent(event)
+    }
+
+    fun editorClearance(pixels: Int) {
+        if (editorClearance != pixels) {
+            editorClearance = pixels
+            requestLayout()
+        }
+    }
+
+    fun render() {
+        val scroll = if (parent is WidgetScroll) parent as WidgetScroll else null
+        val y = scroll?.scrollY ?: 0
+        val ticket = ++renderGeneration
+        removeAllViews()
+        rows = HomeStore.HOME_ROWS
+        // Empty placements retain their cells in both modes, even without a normal tile.
+        for (p in activity.store.placements()) {
+            if (p.page == page) {
+                rows = max(rows.toDouble(), (p.y + p.h).toDouble()).toInt()
+                if (p is HomeStore.Stack && p.ids.isEmpty() && !activity.editing) continue
+                val tile =
+                    if (p is HomeStore.Stack) {
+                        activity.widgets.tile(p)
+                    } else {
+                        activity.iconTile(p as HomeStore.Icon)
+                    }
+                tile!!.tag = p
+                addView(tile)
+            }
+        }
+        requestLayout()
+        invalidate()
+        scroll?.post { if (ticket == renderGeneration) scroll.scrollTo(0, y) }
+    }
+
+    /** App discovery cannot change widget placements or provider content. */
+    fun refreshIcons() {
+        for (i in 0..<childCount) {
+            val old = getChildAt(i)
+            val placement = old.tag as? HomeStore.Icon ?: continue
+            val icon = activity.iconTile(placement)
+            icon!!.tag = placement
+            removeViewAt(i)
+            addView(icon, i)
+        }
+    }
+
+    private var rowOffsets = FloatArray(0)
+
+    init {
+        setWillNotDraw(false)
+        clipChildren = false
+        isLongClickable = true
+        setOnLongClickListener { v: View? ->
+            activity.setEditing(true)
+            true
+        }
+        setOnDragListener { v: View?, event: DragEvent ->
+            val local = event.localState as? DragItem ?: return@setOnDragListener false
+            val item = local
+            when (event.action) {
+                DragEvent.ACTION_DRAG_STARTED -> {
+                    dragging = item
+                    return@setOnDragListener page == 1 || item.placement != null
+                }
+
+                DragEvent.ACTION_DRAG_LOCATION -> {
+                    hoverX = max(0.0, min(3.0, (event.x / cellW()).toInt().toDouble())).toInt()
+                    hoverY = rowAt(event.y)
+                    invalidate()
+                    return@setOnDragListener true
+                }
+
+                DragEvent.ACTION_DROP -> {
+                    val x = max(0.0, min(3.0, (event.x / cellW()).toInt().toDouble())).toInt()
+                    val y = rowAt(event.y)
+                    val ok =
+                        if (item.placement == null) {
+                            page == 1 &&
+                                activity.store.addIcon(checkNotNull(item.component), x, y) != null
+                        } else {
+                            activity.store.move(item.placement, page, x, y)
+                        }
+                    if (!ok) Style.toast(activity, "That space is occupied")
+                    run {
+                        hoverY = -1
+                        hoverX = hoverY
+                    }
+                    post { activity.renderLayout() }
+                    return@setOnDragListener ok
+                }
+
+                DragEvent.ACTION_DRAG_EXITED -> {
+                    run {
+                        hoverY = -1
+                        hoverX = hoverY
+                    }
+                    invalidate()
+                    return@setOnDragListener true
+                }
+
+                DragEvent.ACTION_DRAG_ENDED -> {
+                    run {
+                        hoverY = -1
+                        hoverX = hoverY
+                    }
+                    dragging = null
+                    invalidate()
+                    return@setOnDragListener true
+                }
+
+                else -> return@setOnDragListener true
+            }
+        }
+    }
+
+    fun topOf(row: Int): Float {
+        if (row < 0) return 0f
+        if (row < rowOffsets.size) return rowOffsets[row]
+        val last = rowOffsets.size - 1
+        return if (last < 0) row * cellH() else rowOffsets[last] + (row - last) * cellH()
+    }
+
+    fun rowAt(y: Float): Int {
+        var row = 0
+        while (row < rows && topOf(row + 1) <= y) {
+            row++
+        }
+        return if (row == rows) {
+            row + (max(0.0, (y - topOf(row)).toDouble()) / cellH()).toInt()
+        } else {
+            row
+        }
+    }
+
+    private fun measureRows() {
+        rowOffsets = FloatArray(rows + 1)
+        val heights = FloatArray(rows)
+        Arrays.fill(heights, cellH())
+        if (page == 0) {
+            for (p in activity.store.placements()) {
+                if (p.page != page) continue
+                if (p !is HomeStore.Stack) continue
+                val stack = p
+                if (stack.w != 4 || stack.ids.isEmpty() || Build.VERSION.SDK_INT < 31) continue
+                if (stack.maxHostHeightPx <= 0) continue
+                val cap = (stack.maxHostHeightPx + Style.dp(activity, 8f)) / p.h.toFloat()
+                for (row in p.y..<p.y + p.h) {
+                    heights[row] = min(heights[row].toDouble(), cap.toDouble()).toFloat()
+                }
+            }
+        }
+        for (i in 0..<rows) {
+            rowOffsets[i + 1] = rowOffsets[i] + heights[i]
+        }
+    }
+
+    private fun horizontalInset(columns: Int): Int {
+        return Style.dp(activity, (if (page == 0 && columns == 4) 12 else 4).toFloat())
+    }
+
+    fun bounds(x: Int, y: Int, w: Int, h: Int): Rect {
+        val left = Math.round(x * cellW()) + horizontalInset(w)
+        val top = Math.round(topOf(y)) + Style.dp(activity, 4f)
+        return Rect(
+            left,
+            top,
+            (left + max(1.0, (Math.round(gridWidth * w / 4f) - 2 * horizontalInset(w)).toDouble()))
+                .toInt(),
+            (top +
+                    max(
+                        1.0,
+                        (Math.round(topOf(y + h) - topOf(y)) - Style.dp(activity, 8f)).toDouble(),
+                    ))
+                .toInt(),
+        )
+    }
+
+    fun bounds(p: Placement): Rect {
+        return bounds(p.x, p.y, p.w, p.h)
+    }
+
+    private fun scrollClearance(): Int {
+        if (page != 0 || editorClearance == 0) return 0
+        var last = 0
+        for (p in activity.store.placements()) {
+            if (p.page == page) {
+                last = max(last.toDouble(), bounds(p).bottom.toDouble()).toInt()
+            }
+        }
+        val normalHeight = max(baseHeight.toDouble(), Math.round(topOf(rows)).toDouble()).toInt()
+        return if (last > normalHeight - editorClearance) editorClearance else 0
+    }
+
+    fun cellW(): Float {
+        return gridWidth / HomeStore.COLS.toFloat()
+    }
+
+    fun cellH(): Float {
+        return max(
+                1.0,
+                min(
+                    (max(1.0, baseHeight.toDouble()) / HomeStore.HOME_ROWS.toFloat()).toDouble(),
+                    cellW().toDouble(),
+                ),
+            )
+            .toFloat()
+    }
+
+    override fun onMeasure(w: Int, h: Int) {
+        val width = MeasureSpec.getSize(w)
+        gridWidth = width
+        val offered = MeasureSpec.getSize(h)
+        if (page == 1 || baseHeight == 0) {
+            baseHeight = max(Style.dp(activity, 480f).toDouble(), offered.toDouble()).toInt()
+        }
+        measureRows()
+        val height =
+            if (page == 1) {
+                offered
+            } else {
+                max(baseHeight.toDouble(), (Math.round(topOf(rows)) + scrollClearance()).toDouble())
+                    .toInt()
+            }
+        setMeasuredDimension(width, height)
+        for (i in 0..<childCount) {
+            val child = getChildAt(i)
+            val p = child.tag as Placement
+            val at = bounds(p)
+            child.measure(
+                MeasureSpec.makeMeasureSpec(at.width(), MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(at.height(), MeasureSpec.EXACTLY),
+            )
+        }
+    }
+
+    fun viewport(height: Int) {
+        if (page == 0 && height > 0 && baseHeight != height) {
+            baseHeight = height
+            post { this.requestLayout() }
+        }
+    }
+
+    override fun onLayout(ch: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        for (i in 0..<childCount) {
+            val child = getChildAt(i)
+            val at = bounds(child.tag as Placement)
+            child.layout(at.left, at.top, at.right, at.bottom)
+        }
+    }
+
+    override fun onDraw(c: Canvas) {
+        super.onDraw(c)
+        if (!activity.editing) return
+        paint.color = 0x44ffffff
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = Style.dp(activity, 1f).toFloat()
+        if (page == 0) {
+            for (p in activity.store.placements()) {
+                if (p.page == page) {
+                    c.drawRoundRect(
+                        RectF(bounds(p)),
+                        Style.dp(activity, 16f).toFloat(),
+                        Style.dp(activity, 16f).toFloat(),
+                        paint,
+                    )
+                }
+            }
+        } else {
+            for (y in 0..<rows) {
+                for (x in 0..3) {
+                    c.drawRoundRect(
+                        x * cellW() + 8,
+                        topOf(y) + 8,
+                        (x + 1) * cellW() - 8,
+                        topOf(y + 1) - 8,
+                        18f,
+                        18f,
+                        paint,
+                    )
+                }
+            }
+        }
+        if (hoverX >= 0 && dragging != null) {
+            val w = if (dragging!!.placement == null) 1 else dragging!!.placement!!.w
+            val h = if (dragging!!.placement == null) 1 else dragging!!.placement!!.h
+            paint.style = Paint.Style.FILL
+            paint.color =
+                if (activity.store.vacant(dragging!!.placement, page, hoverX, hoverY, w, h)) {
+                    0x668fd6b1
+                } else {
+                    0x66d68f8f
+                }
+            c.drawRoundRect(
+                RectF(bounds(hoverX, hoverY, w, h)),
+                Style.dp(activity, 16f).toFloat(),
+                Style.dp(activity, 16f).toFloat(),
+                paint,
+            )
+        }
+    }
+
+    /** Widget gestures belong to the stack; blank margins can scroll the page. */
+    internal class WidgetScroll(a: HomeActivity, val grid: GridSurface) : ScrollView(a) {
+        private var childGesture = false
+
+        init {
+            isFillViewport = true
+            clipToPadding = false
+            isVerticalScrollBarEnabled = false
+            addView(grid, LayoutParams(-1, -2))
+            setOnLongClickListener { v: View? ->
+                a.setEditing(true)
+                true
+            }
+        }
+
+        override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) {
+                childGesture = false
+                for (i in 0..<grid.childCount) {
+                    val v = grid.getChildAt(i)
+                    if (
+                        e.x >= v.left &&
+                            e.x < v.right &&
+                            e.y + scrollY >= v.top &&
+                            e.y + scrollY < v.bottom
+                    ) {
+                        childGesture = true
+                        break
+                    }
+                }
+            }
+            return !childGesture && super.onInterceptTouchEvent(e)
+        }
+
+        override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+            super.onSizeChanged(w, h, ow, oh)
+            grid.viewport(h)
+        }
+    }
+}

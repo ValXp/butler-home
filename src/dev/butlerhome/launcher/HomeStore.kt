@@ -1,0 +1,273 @@
+package dev.butlerhome.launcher
+
+import android.content.Context
+import android.util.Log
+import java.util.UUID
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+
+/** Local layout only. Existing widget IDs and dock order survive schema upgrades. */
+internal class HomeStore(context: Context) {
+    open class Placement {
+        @JvmField var key: String = UUID.randomUUID().toString()
+        @JvmField var page = 1
+        @JvmField var x = 0
+        @JvmField var y = 0
+        @JvmField var w = 1
+        @JvmField var h = 1
+    }
+
+    class Stack : Placement() {
+        @JvmField var name = "Widgets"
+        @JvmField var ids = ArrayList<Int>()
+        @JvmField var maxHostHeightPx = 0
+        @JvmField var selected = 0
+        @JvmField var height = 240
+        @JvmField var autoSize = true
+
+        init {
+            page = 0
+            w = 4
+            h = 2
+        }
+    }
+
+    class Icon : Placement() {
+        lateinit var component: String
+    }
+
+    @JvmField val prefs = context.getSharedPreferences("layout", Context.MODE_PRIVATE)
+    @JvmField val dock = ArrayList<String>()
+    @JvmField val stacks = ArrayList<Stack>()
+    @JvmField val icons = ArrayList<Icon>()
+
+    init {
+        load()
+    }
+
+    fun load() {
+        readArray("dock", "dock") { items, i ->
+            val id = items.getString(i)
+            if (id !in dock) dock.add(id)
+        }
+        readArray("stacks", "widget") { items, i ->
+            stacks.add(readStack(items.getJSONObject(i), i))
+        }
+        readArray("icons", "icon") { items, i ->
+            val json = items.getJSONObject(i)
+            val icon = Icon()
+            readPosition(json, icon)
+            icon.component = json.getString("component")
+            icons.add(icon)
+        }
+        repairOverlaps()
+        save()
+    }
+
+    private inline fun readArray(key: String, label: String, read: (JSONArray, Int) -> Unit) {
+        try {
+            val items = JSONArray(prefs.getString(key, "[]"))
+            for (i in 0 until items.length()) {
+                read(items, i)
+            }
+        } catch (error: JSONException) {
+            Log.e("ButlerHome", "Invalid " + label + " state", error)
+        }
+    }
+
+    private fun readStack(json: JSONObject, index: Int): Stack =
+        Stack().apply {
+            readPosition(json, this)
+            key = json.getString("key")
+            name = json.optString("name", "Widgets")
+            selected = json.optInt("selected")
+            autoSize = json.optBoolean("autoSize", false)
+            height = json.optInt("height", 240).coerceIn(120, 600)
+            if (!json.has("page")) {
+                page = 0
+                y = index * 2
+                h = Math.round(height / 120f).coerceIn(1, 4)
+            }
+            val savedIds = json.getJSONArray("ids")
+            for (i in 0 until savedIds.length()) {
+                val id = savedIds.getInt(i)
+                if (id !in ids) ids.add(id)
+            }
+        }
+
+    private fun readPosition(json: JSONObject, p: Placement) {
+        p.key = json.optString("key", p.key)
+        p.page = if (json.optInt("page", p.page) == 0) 0 else 1
+        p.x = json.optInt("x").coerceIn(0, COLS - 1)
+        p.y = json.optInt("y").coerceAtLeast(0)
+        p.w = json.optInt("w", p.w).coerceIn(1, COLS)
+        p.h = json.optInt("h", p.h).coerceIn(1, HOME_ROWS)
+    }
+
+    private fun repairOverlaps() {
+        val accepted = ArrayList<Placement>()
+        for (p in placements()) {
+            if (!vacant(p, p.page, p.x, p.y, p.w, p.h, accepted)) {
+                val free =
+                    findFree(p, p.page, p.w, p.h, accepted)
+                        ?: run {
+                            p.page = 0
+                            checkNotNull(findFree(p, 0, p.w, p.h, accepted))
+                        }
+                p.x = free[0]
+                p.y = free[1]
+            }
+            accepted.add(p)
+        }
+    }
+
+    fun placements() =
+        ArrayList<Placement>(stacks.size + icons.size).apply {
+            addAll(stacks)
+            addAll(icons)
+        }
+
+    @JvmOverloads
+    fun vacant(
+        moving: Placement?,
+        page: Int,
+        x: Int,
+        y: Int,
+        w: Int,
+        h: Int,
+        all: List<Placement> = placements(),
+    ): Boolean {
+        if (x < 0 || y < 0 || x + w > COLS || (page == 1 && y + h > HOME_ROWS)) return false
+        return all.none {
+            it !== moving &&
+                it.page == page &&
+                x < it.x + it.w &&
+                x + w > it.x &&
+                y < it.y + it.h &&
+                y + h > it.y
+        }
+    }
+
+    @JvmOverloads
+    fun findFree(
+        p: Placement?,
+        page: Int,
+        w: Int,
+        h: Int,
+        all: List<Placement> = placements(),
+    ): IntArray? {
+        val end = if (page == 1) HOME_ROWS else maxOf(12, all.size * 6 + 6)
+        for (y in 0 until end) {
+            for (x in 0 until COLS) {
+                if (vacant(p, page, x, y, w, h, all)) return intArrayOf(x, y)
+            }
+        }
+        return null
+    }
+
+    fun move(p: Placement, page: Int, x: Int, y: Int): Boolean {
+        if (!vacant(p, page, x, y, p.w, p.h)) return false
+        p.page = page
+        p.x = x
+        p.y = y
+        save()
+        return true
+    }
+
+    fun addStack(page: Int): Stack? {
+        val stack = Stack()
+        val at = findFree(stack, page, 1, 1) ?: return null
+        stack.w = 1
+        stack.h = 1
+        stack.page = page
+        stack.x = at[0]
+        stack.y = at[1]
+        stacks.add(stack)
+        save()
+        return stack
+    }
+
+    fun addIcon(component: String, x: Int, y: Int): Icon? {
+        val icon = Icon()
+        icon.component = component
+        icon.x = x
+        icon.y = y
+        if (!vacant(icon, 1, x, y, 1, 1)) {
+            val free = findFree(icon, 1, 1, 1) ?: return null
+            icon.x = free[0]
+            icon.y = free[1]
+        }
+        icons.add(icon)
+        save()
+        return icon
+    }
+
+    fun save() {
+        val savedStacks = JSONArray()
+        val savedIcons = JSONArray()
+        try {
+            for (stack in stacks) {
+                savedStacks.put(
+                    position(stack)
+                        .put("autoSize", stack.autoSize)
+                        .put("name", stack.name)
+                        .put("selected", stack.selected)
+                        .put("height", stack.height)
+                        .put("ids", JSONArray(stack.ids))
+                )
+            }
+            for (icon in icons) {
+                savedIcons.put(position(icon).put("component", icon.component))
+            }
+        } catch (error: JSONException) {
+            throw IllegalStateException(error)
+        }
+        val dockJson = JSONArray(dock).toString()
+        val stacksJson = savedStacks.toString()
+        val iconsJson = savedIcons.toString()
+        if (
+            prefs.getInt("schema", 0) == 3 &&
+                dockJson == prefs.getString("dock", "") &&
+                stacksJson == prefs.getString("stacks", "") &&
+                iconsJson == prefs.getString("icons", "")
+        ) {
+            return
+        }
+        prefs
+            .edit()
+            .putString("dock", dockJson)
+            .putString("stacks", stacksJson)
+            .putString("icons", iconsJson)
+            .putInt("schema", 3)
+            .apply()
+    }
+
+    private fun position(p: Placement) =
+        JSONObject()
+            .put("key", p.key)
+            .put("page", p.page)
+            .put("x", p.x)
+            .put("y", p.y)
+            .put("w", p.w)
+            .put("h", p.h)
+
+    fun find(key: String?) = stacks.firstOrNull { it.key == key }
+
+    fun pending() = prefs.getInt("pendingId", -1)
+
+    fun pending(id: Int, key: String?) {
+        prefs.edit().putInt("pendingId", id).putString("pendingStack", key).commit()
+    }
+
+    fun clearPending() {
+        prefs.edit().remove("pendingId").remove("pendingStack").remove("pendingProvider").commit()
+    }
+
+    fun pendingStack() = prefs.getString("pendingStack", "").orEmpty()
+
+    companion object {
+        const val COLS = 4
+        const val HOME_ROWS = 6
+    }
+}

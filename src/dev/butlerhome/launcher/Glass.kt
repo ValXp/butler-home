@@ -1,0 +1,178 @@
+package dev.butlerhome.launcher
+
+import android.animation.ValueAnimator
+import android.app.AlertDialog
+import android.content.Context
+import android.graphics.Bitmap
+import android.os.Build
+import android.view.View
+import android.view.Window
+import android.view.WindowManager
+import java.lang.ref.WeakReference
+import java.util.concurrent.Executors
+import java.util.function.Consumer
+
+/** Owns the launcher surfaces and keeps them in sync with the current material settings. */
+internal class Glass(private val context: Context) {
+    private val prefs = context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
+    private val surfaces = ArrayList<WeakReference<LiquidGlass>>()
+    private val windows = ArrayList<WindowMaterial>()
+    private val imageWorker = Executors.newSingleThreadExecutor()
+    private var frost = prefs.getInt("frost", 55).coerceIn(0, 100)
+    private var curvature = prefs.getInt("curvature", DEFAULT_CURVATURE).coerceIn(0, 100)
+    private var backdrop: LensImage? = null
+    private var backdropW = 0
+    private var backdropH = 0
+    private var backdropGeneration = 0
+
+    fun backdrop(image: Bitmap?, width: Int, height: Int) {
+        val ticket = ++backdropGeneration
+        backdropW = width
+        backdropH = height
+        if (image == null) {
+            applyBackdrop(null)
+            return
+        }
+        imageWorker.execute {
+            val prepared = LensImage.prepare(image, context.resources.displayMetrics.density, width)
+            context.mainExecutor.execute {
+                if (ticket == backdropGeneration) applyBackdrop(prepared)
+            }
+        }
+    }
+
+    fun fadeFrom(old: LensImage?, progress: Float) {
+        for (reference in surfaces) {
+            reference.get()?.fadeFrom(old, progress)
+        }
+    }
+
+    fun preparedBackdrop(image: LensImage?, width: Int, height: Int) {
+        backdropGeneration++
+        backdropW = width
+        backdropH = height
+        applyBackdrop(image)
+    }
+
+    private fun applyBackdrop(image: LensImage?) {
+        backdrop = image
+        for (reference in surfaces) {
+            reference.get()?.backdrop(image, backdropW, backdropH)
+        }
+    }
+
+    fun close() {
+        backdropGeneration++
+        imageWorker.shutdownNow()
+        backdrop = null
+    }
+
+    fun curvature() = curvature
+
+    fun frost() = frost
+
+    fun hasBackdrop() = backdrop != null
+
+    fun persist() = prefs.edit().putInt("frost", frost).putInt("curvature", curvature).commit()
+
+    private inline fun updateSurfaces(update: (LiquidGlass) -> Unit) {
+        val refs = surfaces.iterator()
+        while (refs.hasNext()) {
+            val surface = refs.next().get()
+            if (surface == null) refs.remove() else update(surface)
+        }
+    }
+
+    fun setCurvature(value: Int) {
+        curvature = value.coerceIn(0, 100)
+        prefs.edit().putInt("curvature", curvature).apply()
+        updateSurfaces { it.curvature(curvature) }
+    }
+
+    fun surface(radius: Int, kind: Int): LiquidGlass {
+        surfaces.removeIf { it.get() == null }
+        return LiquidGlass(context, radius, kind).also {
+            it.material(frost, false)
+            it.curvature(curvature)
+            it.backdrop(backdrop, backdropW, backdropH)
+            surfaces.add(WeakReference(it))
+        }
+    }
+
+    fun setFrost(value: Int) {
+        val amount = value.coerceIn(0, 100)
+        if (frost == amount) return
+        frost = amount
+        prefs.edit().putInt("frost", frost).apply()
+        updateSurfaces { it.material(frost, false) }
+        for (window in windows) {
+            window.update()
+        }
+    }
+
+    fun prepare(dialog: AlertDialog) {
+        WindowMaterial(checkNotNull(dialog.window), LiquidGlass.PANEL, 32, true)
+    }
+
+    inner class WindowMaterial(
+        private val window: Window,
+        kind: Int,
+        radius: Int,
+        private val modal: Boolean,
+    ) : View.OnAttachStateChangeListener {
+        private val background = surface(radius, kind)
+        private val manager = context.getSystemService(WindowManager::class.java)!!
+        private var blur = false
+        private var registered = false
+        private val blurChanged =
+            Consumer<Boolean> { enabled ->
+                blur = enabled
+                update()
+            }
+
+        init {
+            window.setBackgroundDrawable(background)
+            window.decorView.addOnAttachStateChangeListener(this)
+            update()
+        }
+
+        override fun onViewAttachedToWindow(view: View) {
+            windows.add(this)
+            if (Build.VERSION.SDK_INT >= 31) {
+                blur = manager.isCrossWindowBlurEnabled
+                manager.addCrossWindowBlurEnabledListener(context.mainExecutor, blurChanged)
+                registered = true
+            }
+            update()
+        }
+
+        override fun onViewDetachedFromWindow(view: View) {
+            windows.remove(this)
+            if (Build.VERSION.SDK_INT >= 31 && registered) {
+                manager.removeCrossWindowBlurEnabledListener(blurChanged)
+                registered = false
+            }
+        }
+
+        fun update() {
+            val radius = if (frost == 0) 0 else Math.round(8 + frost * .8f).coerceAtMost(100)
+            val active = blur && radius > 0
+            background.material(frost, active)
+            if (Build.VERSION.SDK_INT >= 31) {
+                window.setBackgroundBlurRadius(if (active) radius else 0)
+            }
+            if (modal) window.setDimAmount(if (active) .16f else .24f)
+            if (!ValueAnimator.areAnimatorsEnabled()) window.setWindowAnimations(0)
+        }
+    }
+
+    class Builder(activity: HomeActivity) : AlertDialog.Builder(activity, R.style.GlassDialog) {
+        private val glass = activity.glass
+
+        override fun create(): AlertDialog = super.create().also { glass.prepare(it) }
+    }
+
+    companion object {
+        const val DEFAULT_CURVATURE = 35
+    }
+}

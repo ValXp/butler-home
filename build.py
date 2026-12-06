@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
@@ -27,7 +28,7 @@ def run(*args):
 
 
 def stage_sources(profile, java, manifest_file):
-    """Prepare Java and the manifest for a configured application identity."""
+    """Prepare Kotlin and the manifest for a configured application identity."""
     app = package_id(profile.get("applicationId", DEFAULT_ID))
     companion = profile.get("companionPackage", "")
     manifest = ET.parse(ROOT / "AndroidManifest.xml")
@@ -42,12 +43,14 @@ def stage_sources(profile, java, manifest_file):
     java.mkdir(parents=True, exist_ok=True)
     # Retain component names (including the Home activity and scheduled job)
     # for installations whose original namespace differs from the default.
-    for source in (ROOT / "src").rglob("*.java"):
-        (java / source.name).write_text(source.read_text().replace("package " + DEFAULT_ID + ";", "package " + app + ";"))
-    (java / "Companion.java").write_text(
-        f"package {app};\nfinal class Companion {{\n"
-        f"    static final String PACKAGE = {json.dumps(companion)};\n"
-        f"    static final boolean ENABLED = {'true' if companion else 'false'};\n}}\n"
+    for source in (ROOT / "src").rglob("*.kt"):
+        text = source.read_text().replace("package " + DEFAULT_ID + "\n", "package " + app + "\n", 1)
+        text = text.replace("import " + DEFAULT_ID + ".", "import " + app + ".")
+        (java / source.name).write_text(text)
+    (java / "CompanionConfig.kt").write_text(
+        f"package {app}\n\ninternal object CompanionConfig {{\n"
+        f"    const val PACKAGE = {json.dumps(companion)}\n"
+        f"    const val ENABLED = {'true' if companion else 'false'}\n}}\n"
     )
 
 
@@ -62,9 +65,10 @@ def build(profile, platform, tools, work, output):
     apk = work / "base.apk"
     run(tools / "aapt2", "compile", "--dir", ROOT / "res", "-o", archive)
     run(tools / "aapt2", "link", "-o", apk, "-I", platform, "--manifest", work / "AndroidManifest.xml", "--java", java, archive)
-    run("javac", "-encoding", "UTF-8", "-source", "11", "-target", "11", "-classpath", platform,
-        "-d", classes, *sorted(java.rglob("*.java")))
-    run(tools / "d8", "--min-api", "30", "--lib", platform, "--output", dex, *sorted(classes.rglob("*.class")))
+    compile_sources = runpy.run_path(str(ROOT / "kotlin_build.py"))["compile_sources"]
+    runtime = compile_sources(java.rglob("*.*"), classes, [platform])
+    run(tools / "d8", "--min-api", "30", "--lib", platform, "--output", dex,
+        *runtime, *sorted(classes.rglob("*.class")))
     with zipfile.ZipFile(apk, "a", compression=zipfile.ZIP_DEFLATED) as bundle:
         for file in sorted(dex.glob("*.dex")):
             bundle.write(file, file.name)
