@@ -74,6 +74,8 @@ fun main() {
         v2[GlassAppearance.KEY] == 86 &&
             JSONArray(v2["folders"] as String).getJSONObject(0).getString("name") == "Travel"
     )
+    check(GlassAppearance.saved(emptyMap<String, Any>()) == GlassAppearance.DEFAULT_LEVEL)
+    check(GlassAppearance.saved(mapOf(GlassAppearance.KEY to 0)) == 0)
     for (level in listOf(0, 45, 100)) {
         val tuning = GlassAppearance.tuning(level)
         check(tuning[GlassControl.FROST] in 14..82)

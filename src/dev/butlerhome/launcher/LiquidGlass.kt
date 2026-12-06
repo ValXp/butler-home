@@ -123,7 +123,7 @@ internal class LiquidGlass(
                 lens.left + lens.width() * .12f,
                 lens.top - lens.height() * .5f,
                 maxOf(density, lens.width() * .8f),
-                intArrayOf(0x0cffffff, 0x00ffffff),
+                intArrayOf(0x22ffffff, 0x00ffffff),
                 null,
                 Shader.TileMode.CLAMP
             )
@@ -133,7 +133,7 @@ internal class LiquidGlass(
                 lens.top,
                 lens.right,
                 lens.bottom,
-                intArrayOf(0x48ffffff, 0x12ffffff, 0x08000000, 0x25ffffff),
+                intArrayOf(0xdcffffff.toInt(), 0x46ffffff, 0x42203345, 0xafffffff.toInt()),
                 floatArrayOf(0f, .32f, .68f, 1f),
                 Shader.TileMode.CLAMP
             )
@@ -157,7 +157,7 @@ internal class LiquidGlass(
         paint.alpha =
             (
                 opacity * tuning[opacityControl].toFloat() / opacityControl.initial *
-                    tuning[GlassControl.SHINE] / GlassControl.SHINE.initial
+                    tuning.fraction(GlassControl.SHINE)
                 ).roundToInt().coerceIn(0, 255)
         canvas.save()
         canvas.clipPath(clip)
@@ -165,7 +165,7 @@ internal class LiquidGlass(
         canvas.drawRect(lens, paint)
         canvas.restore()
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = density * .8f
+        paint.strokeWidth = density * tuning[GlassControl.RIM]
         paint.shader = rim
         canvas.drawRoundRect(lens, corner, corner, paint)
         paint.shader = null

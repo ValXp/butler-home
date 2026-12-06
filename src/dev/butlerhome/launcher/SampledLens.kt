@@ -60,10 +60,11 @@ internal class GlassTuning(read: (GlassControl) -> Int = { it.initial }) {
 /** One appearance value for both the wallpaper shader and translucent fallback. */
 internal object GlassAppearance {
     const val KEY = "glassTintLevel"
+    const val DEFAULT_LEVEL = 20
 
     fun saved(values: Map<String, *>): Int = (
         (values[KEY] ?: values[GlassControl.TINT.key] ?: values[GlassControl.FROST.key]) as? Int
-            ?: 0
+            ?: DEFAULT_LEVEL
         ).coerceIn(0, 100)
 
     fun tuning(level: Int): GlassTuning {
@@ -71,17 +72,24 @@ internal object GlassAppearance {
         fun blend(clear: Int, tinted: Int) = (clear + (tinted - clear) * fraction).roundToInt()
         return GlassTuning { control ->
             when (control) {
-                GlassControl.FROST -> blend(14, 82)
-                GlassControl.CURVATURE -> blend(48, 30)
-                GlassControl.DEPTH -> blend(38, 26)
+                GlassControl.FROST -> blend(20, 82)
+                GlassControl.CURVATURE -> blend(91, 60)
+                GlassControl.DEPTH -> blend(25, 18)
+                GlassControl.ZOOM -> blend(105, 102)
+                GlassControl.SHINE -> blend(92, 77)
+                GlassControl.AMBIENT -> 19
+                GlassControl.FILL -> 74
+                GlassControl.RIM -> 2
+                GlassControl.GLOW -> 43
+                GlassControl.GLOW_WIDTH -> 5
                 GlassControl.TINT -> blend(20, 76)
                 GlassControl.RED -> 12
                 GlassControl.GREEN -> 13
                 GlassControl.BLUE -> 16
                 GlassControl.BRIGHTNESS -> blend(100, 82)
                 GlassControl.SATURATION -> blend(105, 90)
-                GlassControl.DOCK_OPACITY -> blend(75, 100)
-                GlassControl.DRAWER_OPACITY -> blend(58, 94)
+                GlassControl.DOCK_OPACITY -> blend(95, 100)
+                GlassControl.DRAWER_OPACITY -> blend(79, 94)
                 else -> control.initial
             }
         }
@@ -232,12 +240,12 @@ internal class SampledLens {
                 float x = clamp(-edge / max(depth, 0.001), 0.0, 1.0);
                 // The ideal bevel has an infinite slope at the rim. Extend its tangent
                 // over the outer tenth so all seven rays still move forward at full bend.
-                float slope = curvature * 0.32 * (1.0 + optics.y) * optics.z;
+                float slope = curvature * 0.78 * (1.0 + optics.y) * optics.z;
                 float tangent = max(0.1, 1.0 - inversesqrt(1.0 + 1.01 * slope * slope));
                 float t = max(x, tangent);
                 float arc = sqrt((2.0 - t) * t);
                 float bevel = 1.0 - arc + (t - x) * (1.0 - t) / arc;
-                float pull = curvature * depth * 0.32 * bevel;
+                float pull = curvature * depth * 0.78 * bevel;
                 float2 base = point + origin + local * (1.0 / optics.z - 1.0) - outward * pull;
                 float2 spread = outward * pull * optics.y;
                 half3 color = wallpaper(base);
