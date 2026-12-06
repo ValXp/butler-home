@@ -26,7 +26,8 @@ def run(*args):
     subprocess.run([str(arg) for arg in args], check=True)
 
 
-def build(profile, platform, tools, work, output):
+def stage_sources(profile, java, manifest_file):
+    """Prepare Java and the manifest for a configured application identity."""
     app = package_id(profile.get("applicationId", DEFAULT_ID))
     companion = profile.get("companionPackage", "")
     manifest = ET.parse(ROOT / "AndroidManifest.xml")
@@ -37,12 +38,8 @@ def build(profile, platform, tools, work, output):
         for permission in ("android.permission.ACCESS_COARSE_LOCATION", companion + ".permission.LAUNCHER_ACTIONS"):
             root.insert(1, ET.Element("uses-permission", {f"{{{ANDROID}}}name": permission}))
         ET.SubElement(root.find("queries"), "package", {f"{{{ANDROID}}}name": companion})
-    manifest.write(work / "AndroidManifest.xml", encoding="utf-8")
-    java = work / "java"
-    classes = work / "classes"
-    dex = work / "dex"
-    for directory in (java, classes, dex):
-        directory.mkdir()
+    manifest.write(manifest_file, encoding="utf-8")
+    java.mkdir(parents=True, exist_ok=True)
     # Retain component names (including the Home activity and scheduled job)
     # for installations whose original namespace differs from the default.
     for source in (ROOT / "src").rglob("*.java"):
@@ -52,6 +49,15 @@ def build(profile, platform, tools, work, output):
         f"    static final String PACKAGE = {json.dumps(companion)};\n"
         f"    static final boolean ENABLED = {'true' if companion else 'false'};\n}}\n"
     )
+
+
+def build(profile, platform, tools, work, output):
+    java = work / "java"
+    classes = work / "classes"
+    dex = work / "dex"
+    classes.mkdir()
+    dex.mkdir()
+    stage_sources(profile, java, work / "AndroidManifest.xml")
     archive = work / "resources.zip"
     apk = work / "base.apk"
     run(tools / "aapt2", "compile", "--dir", ROOT / "res", "-o", archive)
