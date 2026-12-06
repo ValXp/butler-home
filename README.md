@@ -1,83 +1,84 @@
+<div align="center">
+
 # Butler Home
 
-An Android 11+ home screen with an alphabetical app drawer, a customizable dock,
-widgets and widget stacks, and optional rotating wallpaper. Swipe left for apps, right for
-widgets, and hold empty space to edit. On a tall widget page, swipe up or down
-on an ordinary widget or in the space around a stack. Swipe inside a list to
-scroll its contents, or inside a stack to switch widgets. Your dock starts empty. No account or
-internet connection is required.
+**A minimalist, offline Android 11+ launcher with Liquid Glass surfaces, folders, widget stacks, and rotating wallpapers.**
 
-## Arrange apps
+[Download Latest APK](https://github.com/ValXp/butler-home/releases/latest) · [Features](#at-a-glance) · [Install](#install) · [Development](#development--setup)
 
-Hold an app in the drawer until the home screen appears. Keep holding and drop it
-on a home cell or into the dock. Hold a shortcut to move it between the two or
-slide it along the dock to change its position. Drop between dock icons to insert
-an app, or onto an icon on either surface to create a folder. Tap a folder on the
-dock or home screen to expand it from its icon. Swipe
-through pages of nine apps. Tap the title to rename the folder or tap outside
-to close it. Hold an app to reorder it, pause at an edge to change pages, or
-drag outside the folder to move it to the home screen or dock. Tap a minus
-badge to remove a shortcut and **Done** to finish. The app stays available in the drawer.
+</div>
 
-Widgets use their own backgrounds. Grouped launcher controls share one glass
-surface, with plain buttons inside.
+> [!NOTE]
+> **Disclaimer:** This is a fully vibe-coded project—designed and built end-to-end with AI coding agents. It works as a daily driver, but expect occasional quirks and review the code or releases before relying on it.
 
-## Arrange widgets
+---
 
-On the widget page, hold an empty spot or a widget, then tap **+ Widget**.
-Edit mode leaves the wallpaper clear. Items still snap into place and a target appears during a drag. Each choice adds a separate widget. Drag its lower-right corner to resize it,
-or tap the corner to choose an exact size. Hold the middle of a widget and
-drop it on another to stack them. The stack takes the destination widget’s size.
+## At a Glance
 
-Tap a stack while editing and choose **Edit stack**. Hold a widget name to
-drag it up or down in the list, onto another stack, or onto open space. The
-arrow beside a name also moves that widget to the first free spot. Tap **Done**
-to finish. The minus button removes a widget or a whole stack after confirmation.
+<div align="center">
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/images/home.png" alt="Home screen with Liquid Glass dock and folders" width="230" /><br />
+      <sub><b>Home &amp; Liquid Glass Dock</b></sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/images/folder.png" alt="Expanded Liquid Glass folder overlay" width="230" /><br />
+      <sub><b>Expanding Folders</b></sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/images/widgets.png" alt="Scrollable widget page" width="230" /><br />
+      <sub><b>Widgets &amp; Stacks</b></sub>
+    </td>
+  </tr>
+</table>
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/edit-mode.png" alt="Clean iOS-style edit mode" width="230" /><br />
+      <sub><b>Clean Edit Mode</b></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/images/liquid-glass.png" alt="Single Clear to Tinted Liquid Glass slider" width="230" /><br />
+      <sub><b>Liquid Glass Slider</b></sub>
+    </td>
+  </tr>
+</table>
+</div>
 
-## Install or switch back
+### Features
 
-On your phone, download the signed APK from the [latest release](https://github.com/ValXp/butler-home/releases/latest).
-Open it and, if Android asks, allow that browser or file manager to install the
-app. Open Butler Home, hold empty space, and select **⋯ → Use as home**.
-To switch back, choose your previous launcher under **Settings → Apps →
-Default apps → Home app**. The exact wording varies by phone.
+- **Liquid Glass & single Clear–Tinted slider** — Real-time wallpaper refraction on Android 13+ powered by a native port of [Glisse](https://github.com/0kzh/glisse) across the dock, folders, drawer, and menus. Slide smoothly between **Clear** and **Tinted** under **⋯ → Liquid Glass** and see changes live.
+- **Scrollable iOS-style widget page, stacks & corner resizing** — Swipe right for a scrollable widget page where widgets draw directly over your wallpaper. Drag a widget’s bottom-right corner to resize it, or drop one widget onto another to combine them into a stack and swipe through stacked widgets.
+- **Dynamic Liquid Glass dock, press-and-drag & expanding folders** — Swipe left for an alphabetical app drawer. Press and drag apps onto the home screen or into the dynamic Liquid Glass dock, insert between dock icons, or drop onto another icon to create an iOS-style folder that expands right from its icon.
+- **Clutter-free edit mode** — Hold empty space to arrange apps, remove items with a minus badge, or add widgets (**+** on Home, **+ Widget** on the widget page)—no grid lines covering your wallpaper.
+- **Rotating wallpaper & JSON backup** — Point to any local folder to rotate wallpapers every 30 minutes and feed the glass lens. Export or restore your layout, folders, widgets, and glass setting as a single JSON file (on a new install, tap restored widgets to reconnect them and re-grant wallpaper folder access if Android asks).
+- **Offline by design** — Your dock starts empty. No account, no tracking, and no internet connection required.
 
-## Adjust the glass
+### Install
 
-Hold empty space and open **⋯ → Liquid Glass**. Move the slider toward **Clear**
-for a more transparent lens, or toward **Tinted** for softer wallpaper and more
-contrast behind text and icons. Changes appear as you drag. The dock, folders,
-drawer and other glass surfaces share the setting. Wallpaper refraction uses
-your configured wallpaper folder on Android 13 and newer.
+1. Download the signed APK from the [**Latest Release**](https://github.com/ValXp/butler-home/releases/latest) on your phone and open it to install.
+2. Open **Butler Home**, hold empty space, and select **⋯ → Use as home**.
+3. To switch back anytime, pick your previous launcher under **Settings → Apps → Default apps → Home app**.
 
-Settings backups save the slider position. Earlier backups use their tint
-strength, or their frost setting if they predate the tint control.
+---
 
-## Back up or restore your home screen
+## Development & Setup
 
-Hold empty space, tap **⋯ → Export settings**, and choose where to save the
-JSON file. To restore it, tap **⋯ → Import settings**, select the file and
-confirm. The home screen refreshes after the import.
+### Prerequisites
 
-The file includes folders and their names and members, dock order and size, hidden apps, pinned icons, widget
-positions and stacks (including names, order, selected widget and sizing),
-glass settings, wallpaper folder and rotation schedule, and whether Home has
-shown the weather permission prompt. The wallpaper interval is fixed at 30
-minutes. The file contains app names as Android component identifiers and
-the selected folder and image addresses. It does not include the photos.
+On Linux or macOS, install:
 
-Android manages widget bindings, provider-specific configuration, the default
-launcher role, and location and folder access. On a new installation, tap a
-restored widget to reconnect it and complete any setup its app requires.
-Choose the wallpaper folder again if Android asks for access.
+- Python 3.8+
+- JDK 17
+- Kotlin 2.2.21 command-line compiler (`kotlinc` on `PATH`)
+- Android SDK Platform 36 (`android-36`) and Build-Tools `36.0.0` (`ANDROID_HOME` set to your SDK directory)
 
-## Release checks
+The build runs fully offline once the SDK tools are installed.
 
-GitHub Actions checks every push and pull request. It checks tracked Kotlin
-files with ktlint 1.8.0, checks braces and line length against the
-[Android Kotlin style guide](https://developer.android.com/kotlin/style-guide),
-and scans Git history for secrets with Gitleaks 8.30.1. To run the Kotlin
-checks locally, use JDK 17 or later and the ktlint 1.8.0 executable.
+### Release checks
+
+GitHub Actions checks every push and pull request. It checks tracked Kotlin files with ktlint 1.8.0, checks braces and line length against the [Android Kotlin style guide](https://developer.android.com/kotlin/style-guide), and scans Git history for secrets with Gitleaks 8.30.1. To run the Kotlin checks locally, use JDK 17 or later and the ktlint 1.8.0 executable:
 
 ```sh
 ktlint 'src/**/*.kt' 'tests/**/*.kt'
@@ -87,47 +88,48 @@ javac -proc:none -cp build/style/ktlint.jar -d build/style checks/KotlinStyle.ja
 git ls-files -z -- '*.kt' '*.kts' | xargs -0 java -cp build/style:build/style/ktlint.jar KotlinStyle
 ```
 
-## Build
+### Build & sign
 
-On Linux or macOS, install Python 3.8+, JDK 17, the Kotlin 2.2.21 command-line compiler, Android SDK Platform 36, and
-Android SDK Build-Tools 36.0.0. Put the Kotlin distribution’s `bin` directory on PATH and set ANDROID_HOME to the SDK directory. Run
-the following commands in the project directory. The build runs offline once
-the SDK tools are installed.
+Run the following commands from the project root:
 
 ```sh
 python3 build.py
 tools="$ANDROID_HOME/build-tools/36.0.0"
-# First build only. Keep the key and password for future updates.
+
+# First build only — keep this key and password for future updates.
 keytool -genkeypair -alias home -keyalg EC -groupname secp256r1 -validity 10000 \
   -storetype PKCS12 -keystore ~/butler-home-release.p12
+
 "$tools/apksigner" sign --ks ~/butler-home-release.p12 \
   --out build/butler-home.apk build/butler-home-unsigned.apk
 "$tools/apksigner" verify --verbose build/butler-home.apk
 ```
 
-To install by USB with Android platform-tools, enable USB debugging and run
-`adb install -r build/butler-home.apk`. Updates need the original app ID and
-signing key. A differently signed APK with the same ID cannot update an
-existing install. Removing a launcher erases its saved layout.
+### Install over USB
 
-## Optional companion integration
+Enable USB debugging and run:
 
-The default build runs on its own. A compatible companion can open the
-notification shade on a downward swipe, refresh its visible energy widget,
-and receive approximate location for its weather widget with Android permission.
-It also receives widget page-entry signals. For an existing deployment, create
-`local/profile.json` using the deployment’s original IDs and build with
-`python3 build.py --profile local/profile.json`. Example values:
+```sh
+adb install -r build/butler-home.apk
+```
+
+Updates must keep the original application ID and signing key; a differently signed APK cannot update an existing install, and uninstalling a launcher clears its saved layout.
+
+### Optional companion integration
+
+The default build is completely standalone. A compatible companion app can open the notification shade on a downward swipe, refresh its visible energy widget, receive approximate location for its weather widget (with Android permission), and receive widget page-entry signals.
+
+For a custom deployment, create `local/profile.json` (kept out of Git) and build with `python3 build.py --profile local/profile.json`:
 
 ```json
 {"applicationId": "org.example.home", "companionPackage": "org.example.companion"}
 ```
 
-The companion must implement the launcher receiver and widget contract in the
-source and use the same signing identity. The private profile and signing
-material stay outside Git. Omit the companion setting for standalone builds.
+The companion must implement the launcher receiver and widget contract in the source and share the same signing identity. Omit `--profile` for standalone builds.
 
-## Renderer test
+### Tests
+
+#### Renderer test
 
 ```sh
 mkdir -p build/test
@@ -136,38 +138,25 @@ javac -cp build/test -d build/test tests/BoxBlurTest.java
 kotlin -cp build/test dev.butlerhome.launcher.BoxBlurTest
 ```
 
-On Android 13 and newer, launcher surfaces use a native
-port of the [Glisse wallpaper lens](https://github.com/0kzh/glisse/blob/91ea5e93786588b57c952ba28add1a4192caecc0/src/internal/optics.ts)
-when a launcher wallpaper is available. The [Glisse MIT license](res/raw/glisse_license.txt)
-is included in the APK.
+#### Settings round-trip test
 
-Released under the MIT License.
-
-## Settings round-trip test
-
-Use the Kotlin CLI, the Android platform jar, and the Android implementation of
-the JSON library (on Debian, `libandroid-json-java`). Run from the project
-directory:
+Requires the Kotlin CLI, Android platform jar, and the Android JSON library (`libandroid-json-java` on Debian):
 
 ```sh
 sdk="$ANDROID_HOME/platforms/android-36/android.jar"
 json=/usr/share/java/com.android.json.jar
 src=src/dev/butlerhome/launcher
 mkdir -p build/test
-kotlinc -classpath "$json:$sdk" "$src/BoxBlur.kt" "$src/LensImage.kt" "$src/SampledLens.kt" "$src/HomeSettings.kt" "$src/HomeStore.kt" "$src/SettingsBackup.kt" "$src/RestoredWidgets.kt" \
+kotlinc -classpath "$json:$sdk" \
+  "$src/BoxBlur.kt" "$src/LensImage.kt" "$src/SampledLens.kt" \
+  "$src/HomeSettings.kt" "$src/HomeStore.kt" "$src/SettingsBackup.kt" "$src/RestoredWidgets.kt" \
   tests/SettingsBackupTest.kt -d build/test/settings.jar
 kotlin -classpath "build/test/settings.jar:$json:$sdk" dev.butlerhome.launcher.SettingsBackupTestKt
 ```
 
-## Gesture tests
+#### Gesture instrumentation tests
 
-Build the test launcher, sign it with a test key, and run it on an unlocked lab
-device with a home-screen widget that needs no configuration. The scrolling
-test checks page, list, and stack swipes. The editing test opens the picker,
-binds real widgets, resizes and stacks them, rearranges stack members, and
-checks that the edited layout survives a settings round trip. The shortcut test
-holds and drags apps across the drawer, home, dock, and folders, then checks
-folder names and membership after restore. All three use a separate test package.
+Build and sign the separate test fixture package, then run on an unlocked device with a configuration-free widget available:
 
 ```sh
 python3 tests/build_widget_scroll_fixture.py
@@ -179,3 +168,9 @@ adb shell appwidget grantbind --package dev.butlerhome.scrollfixture
 adb shell am instrument -w dev.butlerhome.scrollfixture/.WidgetEditingInstrumentation
 adb shell appwidget revokebind --package dev.butlerhome.scrollfixture
 ```
+
+### Credits & License
+
+On Android 13 and newer, launcher glass surfaces use a native port of the [Glisse wallpaper lens](https://github.com/0kzh/glisse/blob/91ea5e93786588b57c952ba28add1a4192caecc0/src/internal/optics.ts) when a launcher wallpaper is configured. The [Glisse MIT license](res/raw/glisse_license.txt) is bundled in the APK.
+
+Released under the [MIT License](LICENSE).
