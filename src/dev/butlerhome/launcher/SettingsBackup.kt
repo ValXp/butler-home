@@ -1,5 +1,8 @@
 package dev.butlerhome.launcher
 
+import java.io.InputStream
+import java.io.InputStreamReader
+import java.io.OutputStream
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -11,6 +14,13 @@ import org.json.JSONTokener
 internal object SettingsBackup {
   private const val format = "butler-home-settings"
   private const val intervalMinutes = 30
+
+  fun write(output: OutputStream, document: String) {
+    output.bufferedWriter(Charsets.UTF_8).use { it.write(document) }
+  }
+
+  fun read(input: InputStream): String =
+    InputStreamReader(input, Charsets.UTF_8.newDecoder()).buffered().use { it.readText() }
 
   private fun JSONObject.text(key: String) = get(key) as String
 
@@ -123,7 +133,7 @@ internal object SettingsBackup {
     for (key in listOf("changedAt", "nextAt")) values[key] = wallpaper.time(key)
     values["setupShownVersion"] = wallpaper.integer("setupShownVersion", 0..Int.MAX_VALUE)
     val keys = mutableSetOf<String>()
-    val positions = mutableListOf<Cell>()
+    val rows = List(2) { mutableMapOf<Int, Int>() }
     val seenIds = mutableSetOf<Int>()
     var placeholder = -2
     for (group in listOf("stacks", "icons")) {
@@ -135,16 +145,14 @@ internal object SettingsBackup {
         val page = item.integer("page", 0..1)
         val width = item.integer("w", 1..4)
         val height = item.integer("h", 1..6)
-        val cell =
-          Cell(
-            page,
-            item.integer("x", 0..4 - width),
-            item.integer("y", 0..(if (page == 1) 6 - height else Int.MAX_VALUE - height)),
-            width,
-            height,
-          )
-        require(positions.none { it.overlaps(cell) }) { "Overlapping home items" }
-        positions.add(cell)
+        val x = item.integer("x", 0..4 - width)
+        val y = item.integer("y", 0..(if (page == 1) 6 - height else Int.MAX_VALUE - height))
+        val mask = ((1 shl width) - 1) shl x
+        for (row in y until y + height) {
+          val occupied = rows[page][row] ?: 0
+          require(occupied and mask == 0) { "Overlapping home items" }
+          rows[page][row] = occupied or mask
+        }
         if (group == "icons") {
           component(item.text("component"))
           continue
@@ -173,14 +181,5 @@ internal object SettingsBackup {
       values[group] = items.toString()
     }
     return values
-  }
-
-  private data class Cell(val page: Int, val x: Int, val y: Int, val w: Int, val h: Int) {
-    fun overlaps(other: Cell) =
-      page == other.page &&
-        x < other.x + other.w &&
-        x + w > other.x &&
-        y < other.y + other.h &&
-        y + h > other.y
   }
 }

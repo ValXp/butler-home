@@ -45,14 +45,25 @@ internal object SettingsDocuments {
               boundProviders(home)::get,
             )
           val output = home.contentResolver.openOutputStream(uri, "wt") ?: throw IOException()
-          output.bufferedWriter(Charsets.UTF_8).use { it.write(document) }
+          SettingsBackup.write(output, document)
           message(home, "Home settings exported.")
         } else {
           val input = home.contentResolver.openInputStream(uri) ?: throw IOException()
-          val document = input.bufferedReader(Charsets.UTF_8).use { it.readText() }
+          val document = SettingsBackup.read(input)
           // Fully validate before showing the replacement prompt.
-          SettingsBackup.decode(document, HomeSettings(home).installId(), boundProviders(home))
-          home.runOnUiThread { if (!home.isFinishing && !home.isDestroyed) confirm(home, document) }
+          val installation = HomeSettings(home).installId()
+          val bindings = boundProviders(home)
+          val settings = SettingsBackup.decode(document, installation, bindings)
+          home.runOnUiThread {
+            if (!home.isFinishing && !home.isDestroyed)
+              confirm(home) {
+                val current = boundProviders(home)
+                val values =
+                  if (current == bindings) settings
+                  else SettingsBackup.decode(document, installation, current)
+                apply(home, values)
+              }
+          }
         }
       } catch (e: Exception) {
         message(
@@ -76,7 +87,7 @@ internal object SettingsDocuments {
       .toMap()
   }
 
-  private fun confirm(home: Activity, document: String) {
+  private fun confirm(home: Activity, restore: () -> Unit) {
     AlertDialog.Builder(home)
       .setTitle("Import home settings?")
       .setMessage(
@@ -85,7 +96,7 @@ internal object SettingsDocuments {
       .setNegativeButton("Cancel", null)
       .setPositiveButton("Import") { _, _ ->
         try {
-          apply(home, document)
+          restore()
         } catch (e: Exception) {
           message(home, "Could not restore the settings.")
         }
@@ -93,18 +104,9 @@ internal object SettingsDocuments {
       .show()
   }
 
-  private fun apply(home: Activity, document: String) {
+  private fun apply(home: Activity, values: Map<String, Any>) {
     val host = AppWidgetHost(home, WidgetPanel.HOST)
     val before = host.appWidgetIds.toSet()
-    val values =
-      SettingsBackup.decode(document, HomeSettings(home).installId(), boundProviders(home))
-        .toMutableMap()
-    val wallpaper = HomeSettings.preferences(home, "wallpaper_rotation").all
-    if (wallpaper["tree"] == values["tree"] && wallpaper["source"] == values["source"]) {
-      for (key in listOf("file", "wallpaperId", "width", "height")) {
-        wallpaper[key]?.let { values[key] = it }
-      }
-    }
     val stacks = JSONArray(values["stacks"] as String)
     val kept = mutableSetOf<Int>()
     for (i in 0 until stacks.length()) {

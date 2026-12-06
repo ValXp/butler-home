@@ -1,6 +1,7 @@
 package dev.butlerhome.launcher
 
 import android.content.SharedPreferences
+import java.io.File
 import java.lang.reflect.Proxy
 import org.json.JSONArray
 
@@ -15,7 +16,7 @@ fun main() {
     """[{"key":"pin","page":1,"x":2,"y":4,"w":1,"h":1,"component":"example.app/.Third"}]"""
   layout["stacks"] =
     """[
-      {"key":"auto","page":0,"x":1,"y":18,"w":3,"h":2,"name":"Forecast","autoSize":true,"height":333,"selected":1,"ids":[41,42]},
+      {"key":"auto","page":0,"x":1,"y":18,"w":3,"h":2,"name":"Météo ☁","autoSize":true,"height":333,"selected":1,"ids":[41,42]},
       {"key":"manual","page":1,"x":0,"y":0,"w":4,"h":3,"name":"Bills","autoSize":false,"height":409,"selected":0,"ids":[]}
     ]"""
   layout["schema"] = 3
@@ -40,7 +41,10 @@ fun main() {
   fun export() = SettingsBackup.encode(settings.snapshot(), settings.installId(), ids::get)
   fun restore(document: String) =
     settings.replace(SettingsBackup.decode(document, settings.installId(), ids))
+  HomeStore(settings.preferences("layout")) // Exercise the launcher’s normal load and save path.
   val original = export()
+  val file = File.createTempFile("home-settings", ".json").also { it.deleteOnExit() }
+  SettingsBackup.write(file.outputStream(), original)
   val expected = settings.snapshot() - setOf("pendingId", "file")
   check("local-cache" !in original && "pendingId" !in original)
   for (name in
@@ -48,7 +52,13 @@ fun main() {
     .values(name)
     .clear()
   check(export() != original)
-  restore(original)
+  restore(SettingsBackup.read(file.inputStream()))
+  check(file.delete())
+  val home = HomeStore(settings.preferences("layout"))
+  check(home.dock == listOf("example.app/.Second", "example.app/.First"))
+  check(home.icons.single().component == "example.app/.Third")
+  check(home.stacks[0].ids == listOf(41, 42) && home.stacks[0].selected == 1)
+  check(home.stacks[0].autoSize && !home.stacks[1].autoSize)
   val restored = settings.snapshot()
   check(restored.keys == expected.keys)
   for ((key, value) in expected) {
@@ -92,7 +102,7 @@ fun main() {
   val migrated = SettingsBackup.decode(original, "another-install", ids)
   val migratedStack = JSONArray(migrated["stacks"] as String).getJSONObject(0)
   check(migratedStack.getJSONArray("ids").toString() == "[-2,-3]")
-  check(migratedStack.getInt("selected") == 1 && migratedStack.getString("name") == "Forecast")
+  check(migratedStack.getInt("selected") == 1 && migratedStack.getString("name") == "Météo ☁")
   check(migrated["widgetProvider-2"] == ids[41] && migrated["widgetProvider-3"] == ids[42])
   val again = SettingsBackup.encode(migrated, "another-install") { null }
   check(SettingsBackup.decode(again, "third", emptyMap()) == migrated)
@@ -135,6 +145,7 @@ private class MemoryFiles {
               clear = true
               editor
             }
+            "apply",
             "commit" -> {
               if (clear) values.clear()
               values.putAll(writes)

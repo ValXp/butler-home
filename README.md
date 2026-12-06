@@ -93,7 +93,7 @@ sdk="$ANDROID_HOME/platforms/android-36/android.jar"
 json=/usr/share/java/com.android.json.jar
 src=src/dev/butlerhome/launcher
 mkdir -p build/test
-kotlinc -classpath "$json:$sdk" "$src/HomeSettings.kt" "$src/SettingsBackup.kt" "$src/RestoredWidgets.kt" \
+kotlinc -classpath "$json:$sdk" "$src/HomeSettings.kt" "$src/HomeStore.kt" "$src/SettingsBackup.kt" "$src/RestoredWidgets.kt" \
   tests/SettingsBackupTest.kt -d build/test/settings.jar
 kotlin -classpath "build/test/settings.jar:$json:$sdk" dev.butlerhome.launcher.SettingsBackupTestKt
 ```

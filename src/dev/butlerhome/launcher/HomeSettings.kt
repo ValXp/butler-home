@@ -13,6 +13,10 @@ internal class HomeSettings(private val file: (String) -> SharedPreferences) {
   constructor(context: Context) : this({ name -> context.getSharedPreferences(name, 0) })
 
   companion object {
+    @Volatile
+    var restoreGeneration: Long = 0
+      private set
+
     @JvmStatic
     fun preferences(context: Context, group: String) = HomeSettings(context).preferences(group)
   }
@@ -60,10 +64,19 @@ internal class HomeSettings(private val file: (String) -> SharedPreferences) {
           else -> error("Unsupported setting $key")
         }
       }
+      // Keep a device-local crop only when it belongs to the restored source.
+      val wallpaper = preferences("wallpaper_rotation").all
+      if (wallpaper["tree"] == values["tree"] && wallpaper["source"] == values["source"]) {
+        (wallpaper["file"] as? String)?.let { editor.putString("file", it) }
+        for (key in listOf("wallpaperId", "width", "height")) {
+          (wallpaper[key] as? Int)?.let { editor.putInt(key, it) }
+        }
+      }
       if (!editor.commit()) throw IOException("Could not save the imported settings")
       if (!index.edit().putInt("active", next).commit()) {
         index.edit().putInt("active", current).commit()
         throw IOException("Could not activate the imported settings")
       }
+      restoreGeneration++
     }
 }
