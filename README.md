@@ -13,6 +13,24 @@ app. Open Butler Home, hold empty space, and select **⋯ → Use as home**.
 To switch back, choose your previous launcher under **Settings → Apps →
 Default apps → Home app**. The exact wording varies by phone.
 
+## Back up or restore your home screen
+
+Hold empty space, tap **⋯ → Export settings**, and choose where to save the
+JSON file. To restore it, tap **⋯ → Import settings**, select the file and
+confirm. The home screen refreshes after the import.
+
+The file includes the dock order and size, hidden apps, pinned icons, widget
+positions and stacks (including names, order, selected widget and sizing),
+glass settings, wallpaper folder and rotation schedule, and whether Home has
+shown the weather permission prompt. The wallpaper interval is fixed at 30
+minutes. The file contains app names as Android component identifiers and
+the selected folder and image addresses. It does not include the photos.
+
+Android manages widget bindings, provider-specific configuration, the default
+launcher role, and location and folder access. On a new installation, tap a
+restored widget to reconnect it and complete any setup its app requires.
+Choose the wallpaper folder again if Android asks for access.
+
 ## Build
 
 On Linux or macOS, install Python 3.8+, JDK 17, the Kotlin 2.2.21 command-line compiler, Android SDK Platform 36, and
@@ -63,3 +81,19 @@ kotlin -cp build/test dev.butlerhome.launcher.BoxBlurTest
 ```
 
 Released under the MIT License.
+
+## Settings round-trip test
+
+Use the Kotlin CLI, the Android platform jar, and the Android implementation of
+the JSON library (on Debian, `libandroid-json-java`). Run from the project
+directory:
+
+```sh
+sdk="$ANDROID_HOME/platforms/android-36/android.jar"
+json=/usr/share/java/com.android.json.jar
+src=src/dev/butlerhome/launcher
+mkdir -p build/test
+kotlinc -classpath "$json:$sdk" "$src/HomeSettings.kt" "$src/SettingsBackup.kt" "$src/RestoredWidgets.kt" \
+  tests/SettingsBackupTest.kt -d build/test/settings.jar
+kotlin -classpath "build/test/settings.jar:$json:$sdk" dev.butlerhome.launcher.SettingsBackupTestKt
+```

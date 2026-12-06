@@ -1,0 +1,161 @@
+package dev.butlerhome.launcher
+
+import android.content.SharedPreferences
+import java.lang.reflect.Proxy
+import org.json.JSONArray
+
+/** Runs the Android JSON codec and the same staged preference writes used by Home. */
+fun main() {
+  val disk = MemoryFiles()
+  val settings = HomeSettings(disk::file)
+  val layout = disk.values("layout")
+  layout["dock"] = """["example.app/.Second","example.app/.First"]"""
+  layout["dockSizePercent"] = 175
+  layout["icons"] =
+    """[{"key":"pin","page":1,"x":2,"y":4,"w":1,"h":1,"component":"example.app/.Third"}]"""
+  layout["stacks"] =
+    """[
+      {"key":"auto","page":0,"x":1,"y":18,"w":3,"h":2,"name":"Forecast","autoSize":true,"height":333,"selected":1,"ids":[41,42]},
+      {"key":"manual","page":1,"x":0,"y":0,"w":4,"h":3,"name":"Bills","autoSize":false,"height":409,"selected":0,"ids":[]}
+    ]"""
+  layout["schema"] = 3
+  layout["pendingId"] = 99
+  disk.values("drawer")["hidden"] = setOf("hidden.app/.One", "hidden.app/.Two")
+  disk.values("appearance").putAll(mapOf("curvature" to 78, "frost" to 12))
+  disk
+    .values("wallpaper_rotation")
+    .putAll(
+      mapOf(
+        "enabled" to true,
+        "setupShownVersion" to 6,
+        "tree" to "content://images/tree/Family",
+        "source" to "content://images/document/a",
+        "changedAt" to 1744000000000L,
+        "nextAt" to 1744001800000L,
+        "file" to "local-cache.png",
+      )
+    )
+  disk.values("weather_location")["asked"] = true
+  val ids = mapOf(41 to "weather.app/.Daily", 42 to "weather.app/.Week")
+  fun export() = SettingsBackup.encode(settings.snapshot(), settings.installId(), ids::get)
+  fun restore(document: String) =
+    settings.replace(SettingsBackup.decode(document, settings.installId(), ids))
+  val original = export()
+  val expected = settings.snapshot() - setOf("pendingId", "file")
+  check("local-cache" !in original && "pendingId" !in original)
+  for (name in
+    listOf("layout", "appearance", "drawer", "weather_location", "wallpaper_rotation")) disk
+    .values(name)
+    .clear()
+  check(export() != original)
+  restore(original)
+  val restored = settings.snapshot()
+  check(restored.keys == expected.keys)
+  for ((key, value) in expected) {
+    if (key in listOf("icons", "stacks", "dock")) {
+      check(
+        JSONArray(restored[key] as String).toString() == JSONArray(value as String).toString()
+      ) {
+        key
+      }
+    } else check(restored[key] == value) { key }
+  }
+  check(export() == original)
+
+  val invalid =
+    listOf(
+      original.replace("\"version\": 1", "\"version\": 2"),
+      original.replace("\"w\": 3", "\"w\": 9"),
+      original.replace("\"id\": 42", "\"id\": 41"),
+      original.replace("\"frost\": 12", "\"frost\": false"),
+      original + "junk",
+      "{}",
+    )
+  for (bad in invalid) {
+    check(runCatching { restore(bad) }.isFailure)
+    check(export() == original)
+  }
+  disk.failFile = "restored_settings_2"
+  check(
+    runCatching { restore(SettingsBackup.encode(emptyMap<String, Any>(), "fresh") { null }) }
+      .isFailure
+  )
+  check(export() == original)
+  disk.failFile = "settings_backup_index"
+  check(
+    runCatching { restore(SettingsBackup.encode(emptyMap<String, Any>(), "fresh") { null }) }
+      .isFailure
+  )
+  check(export() == original)
+  disk.failFile = null
+
+  val migrated = SettingsBackup.decode(original, "another-install", ids)
+  val migratedStack = JSONArray(migrated["stacks"] as String).getJSONObject(0)
+  check(migratedStack.getJSONArray("ids").toString() == "[-2,-3]")
+  check(migratedStack.getInt("selected") == 1 && migratedStack.getString("name") == "Forecast")
+  check(migrated["widgetProvider-2"] == ids[41] && migrated["widgetProvider-3"] == ids[42])
+  val again = SettingsBackup.encode(migrated, "another-install") { null }
+  check(SettingsBackup.decode(again, "third", emptyMap()) == migrated)
+  val slots = mutableListOf(-2, -3, -4)
+  check(RestoredWidgets.place(slots, 51, -3) == 1)
+  check(slots == listOf(-2, 51, -4))
+  check(RestoredWidgets.place(slots, 51, -3) == 1 && slots.size == 3)
+  val changedBinding =
+    SettingsBackup.decode(original, settings.installId(), ids + (42 to "other.app/.Clock"))
+  check(
+    JSONArray(changedBinding["stacks"] as String).getJSONObject(0).getJSONArray("ids").toString() ==
+      "[41,-2]"
+  )
+  restore(SettingsBackup.encode(emptyMap<String, Any>(), "fresh") { null })
+  check(settings.snapshot()["dock"] == "[]" && settings.snapshot()["hidden"] == emptySet<String>())
+  println(
+    "Passed full settings round trip, replacement, invalid backups, failed write, and portable widget slots."
+  )
+}
+
+/** Models SharedPreferences committing to memory even when the disk write fails. */
+private class MemoryFiles {
+  var failFile: String? = null
+  private val files = mutableMapOf<String, MutableMap<String, Any>>()
+
+  fun values(name: String) = files.getOrPut(name) { mutableMapOf() }
+
+  fun file(name: String): SharedPreferences = proxy { _, method, args ->
+    val values = values(name)
+    when (method) {
+      "getAll" -> values.toMap()
+      "getInt",
+      "getString" -> values[args[0]] ?: args[1]
+      "edit" -> {
+        var clear = false
+        val writes = mutableMapOf<String, Any>()
+        proxy<SharedPreferences.Editor> { editor, action, valuesIn ->
+          when (action) {
+            "clear" -> {
+              clear = true
+              editor
+            }
+            "commit" -> {
+              if (clear) values.clear()
+              values.putAll(writes)
+              name != failFile
+            }
+            else -> {
+              require(action.startsWith("put"))
+              writes[valuesIn[0] as String] = valuesIn[1]!!
+              editor
+            }
+          }
+        }
+      }
+      else -> error(method)
+    }
+  }
+
+  private inline fun <reified T> proxy(
+    crossinline invoke: (Any, String, Array<out Any?>) -> Any?
+  ): T =
+    Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { p, m, args ->
+      invoke(p, m.name, args ?: emptyArray())
+    } as T
+}
