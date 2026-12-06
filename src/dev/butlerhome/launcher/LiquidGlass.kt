@@ -101,7 +101,7 @@ internal class LiquidGlass(context: Context, radius: Int, private val opacityCon
         fun tinted(a: Int): Int {
             val strength = tuning.fraction(GlassControl.TINT) * 2
             val adjusted = if (strength <= 1) a * strength else a + (255 - a) * (strength - 1)
-            return ((adjusted * surfaceScale).roundToInt().coerceIn(0, 255) shl 24) or tint
+            return ((adjusted * surfaceScale).roundToInt().coerceIn(0, 255) shl 24) or (tint and 0xffffff)
         }
         body =
             LinearGradient(
@@ -134,7 +134,15 @@ internal class LiquidGlass(context: Context, radius: Int, private val opacityCon
             )
     }
 
+    var darkenForText = false
+    private val contrastPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xaa101218.toInt() }
+
     override fun draw(canvas: Canvas) {
+        drawMaterial(canvas)
+        if (darkenForText) canvas.drawRoundRect(lens, corner, corner, contrastPaint)
+    }
+
+    private fun drawMaterial(canvas: Canvas) {
         if (body == null) return
         if (drawBackdrop(canvas)) return
         paint.alpha = opacity

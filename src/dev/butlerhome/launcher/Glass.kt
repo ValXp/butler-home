@@ -130,26 +130,35 @@ internal class Glass(private val context: Context) {
 
     fun setFrost(value: Int) = adjust(GlassControl.FROST, value)
 
+    fun dialogSurface() = surface(28, GlassControl.DRAWER_OPACITY).apply { darkenForText = true }
+
     fun prepare(dialog: AlertDialog) {
-        WindowMaterial(checkNotNull(dialog.window), 32, true)
-        checkNotNull(dialog.window).decorView.post {
-            for (id in listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL)) {
-                dialog.getButton(id)?.takeIf { it.visibility == View.VISIBLE }?.apply {
-                    backgroundTintList = null
-                    background = surface(24)
-                    setTextColor(Style.INK)
-                    Style.legible(this)
-                }
+        dialog.create()
+        val window = checkNotNull(dialog.window)
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+        val content = window.findViewById<android.view.ViewGroup>(android.R.id.content)
+        for (name in listOf("parentPanel", "topPanel", "contentPanel", "customPanel", "buttonPanel", "custom")) {
+            val id = context.resources.getIdentifier(name, "id", "android")
+            if (id != 0) window.findViewById<View>(id)?.background = null
+        }
+        val material = dialogSurface()
+        content.background = material
+        content.clipToOutline = true
+        WindowMaterial(window, material)
+        for (id in listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL)) {
+            dialog.getButton(id)?.apply {
+                backgroundTintList = null
+                background = Style.feedback()
+                setTextColor(Style.INK)
+                Style.legible(this)
             }
         }
     }
 
     inner class WindowMaterial(
         private val window: Window,
-        radius: Int,
-        private val modal: Boolean,
+        private val background: LiquidGlass,
     ) : View.OnAttachStateChangeListener {
-        private val background = surface(radius, GlassControl.DRAWER_OPACITY)
         private val manager = context.getSystemService(WindowManager::class.java)!!
         private var blur = false
         private var registered = false
@@ -160,7 +169,6 @@ internal class Glass(private val context: Context) {
             }
 
         init {
-            window.setBackgroundDrawable(background)
             window.decorView.addOnAttachStateChangeListener(this)
             update()
         }
@@ -190,7 +198,7 @@ internal class Glass(private val context: Context) {
             if (Build.VERSION.SDK_INT >= 31) {
                 window.setBackgroundBlurRadius(if (active) radius else 0)
             }
-            if (modal) window.setDimAmount(if (active) .16f else .24f)
+            window.setDimAmount(if (active) .16f else .24f)
             if (!ValueAnimator.areAnimatorsEnabled()) window.setWindowAnimations(0)
         }
     }

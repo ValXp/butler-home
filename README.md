@@ -7,6 +7,18 @@ on an ordinary widget or in the space around a stack. Swipe inside a list to
 scroll its contents, or inside a stack to switch widgets. Your dock starts empty. No account or
 internet connection is required.
 
+## Arrange apps
+
+Hold an app in the drawer until the home screen appears. Keep holding and drop it
+on a home cell or into the dock. Hold a shortcut to move it between the two or
+slide it along the dock to change its position. Drop between dock icons to insert
+an app, or onto an icon on either surface to create a folder. Tap the folder to open apps or edit its name. Hold an app
+in the folder to drag it out. Tap a minus badge to remove a shortcut and **Done**
+to finish. The app stays available in the drawer.
+
+Widgets use their own backgrounds. Grouped launcher controls share one glass
+surface, with plain buttons inside.
+
 ## Arrange widgets
 
 On the widget page, hold an empty spot or a widget, then tap **+ Widget**.
@@ -30,7 +42,7 @@ Default apps → Home app**. The exact wording varies by phone.
 ## Adjust the glass
 
 Hold empty space, then open **⋯ → Glass appearance**. With a wallpaper folder
-selected on Android 13 or newer, buttons, widget frames, dock, picker, dialogs, drawer, and search sample
+selected on Android 13 or newer, the dock, dialogs, drawer, search, and standalone buttons sample
 the picture behind them. Changes apply as you move the sliders.
 
 - Adjust frostiness, curvature, refraction width, corner roundness, color separation,
@@ -50,7 +62,7 @@ Hold empty space, tap **⋯ → Export settings**, and choose where to save the
 JSON file. To restore it, tap **⋯ → Import settings**, select the file and
 confirm. The home screen refreshes after the import.
 
-The file includes the dock order and size, hidden apps, pinned icons, widget
+The file includes folders and their names and members, dock order and size, hidden apps, pinned icons, widget
 positions and stacks (including names, order, selected widget and sizing),
 glass settings, wallpaper folder and rotation schedule, and whether Home has
 shown the weather permission prompt. The wallpaper interval is fixed at 30
@@ -134,20 +146,22 @@ kotlinc -classpath "$json:$sdk" "$src/BoxBlur.kt" "$src/LensImage.kt" "$src/Samp
 kotlin -classpath "build/test/settings.jar:$json:$sdk" dev.butlerhome.launcher.SettingsBackupTestKt
 ```
 
-## Widget gesture tests
+## Gesture tests
 
 Build the test launcher, sign it with a test key, and run it on an unlocked lab
 device with a home-screen widget that needs no configuration. The scrolling
 test checks page, list, and stack swipes. The editing test opens the picker,
 binds real widgets, resizes and stacks them, rearranges stack members, and
-checks that the edited layout survives a settings round trip. Both use a
-separate test package.
+checks that the edited layout survives a settings round trip. The shortcut test
+holds and drags apps across the drawer, home, dock, and folders, then checks
+folder names and membership after restore. All three use a separate test package.
 
 ```sh
 python3 tests/build_widget_scroll_fixture.py
 "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks /path/to/test-key.p12 build/widget-scroll-test.apk
 adb install -r build/widget-scroll-test.apk
 adb shell am instrument -w dev.butlerhome.scrollfixture/.WidgetScrollInstrumentation
+adb shell am instrument -w dev.butlerhome.scrollfixture/.ShortcutInstrumentation
 adb shell appwidget grantbind --package dev.butlerhome.scrollfixture
 adb shell am instrument -w dev.butlerhome.scrollfixture/.WidgetEditingInstrumentation
 adb shell appwidget revokebind --package dev.butlerhome.scrollfixture

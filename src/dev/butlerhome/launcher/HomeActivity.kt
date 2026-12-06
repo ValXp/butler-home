@@ -22,7 +22,6 @@ import android.content.SharedPreferences
 import android.content.SharedPreferences.OnSharedPreferenceChangeListener
 import android.content.pm.LauncherActivityInfo
 import android.content.pm.LauncherApps
-import android.content.pm.PackageManager.NameNotFoundException
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -76,12 +75,13 @@ import android.widget.SeekBar.OnSeekBarChangeListener
 import android.widget.TextView
 import android.window.OnBackInvokedDispatcher
 import dev.butlerhome.launcher.GridSurface.WidgetScroll
+import dev.butlerhome.launcher.HomeStore.DragItem
 import dev.butlerhome.launcher.HomeStore.Placement
 import java.io.FileDescriptor
 import java.io.PrintWriter
 import java.text.Collator
 import java.util.Arrays
-import java.util.Collections
+import android.view.DragEvent
 import java.util.Locale
 import java.util.Stack
 import java.util.WeakHashMap
@@ -126,9 +126,22 @@ internal class HomeActivity : Activity() {
     private lateinit var widgetEditBar: LinearLayout
     private lateinit var editBar: LinearLayout
     private lateinit var dockScroll: HorizontalScrollView
-    private lateinit var dropTargets: AppDropTargets
-    private var editingBeforeAppDrag = false
-    private var uninstallPackage: String? = null
+    private var folderOverlay: FrameLayout? = null
+    private var dockPreview: List<String>? = null
+    private var pendingDockOrder: List<String>? = null
+    private val previewDockOrder = Runnable {
+        dockPreview = pendingDockOrder
+        pendingDockOrder = null
+        renderDock()
+    }
+    private var dockScrollStep = 0
+    private val scrollDraggedDock = object : Runnable {
+        override fun run() {
+            if (dockScrollStep == 0 || !dockScroll.canScrollHorizontally(dockScrollStep)) return
+            dockScroll.scrollBy(dockScrollStep, 0)
+            dockScroll.postOnAnimation(this)
+        }
+    }
     private var dockSizePercent = 0
     private var dockHeight = 0
     private var dockIconSize = 0
@@ -225,7 +238,6 @@ internal class HomeActivity : Activity() {
             }
         }
 
-    class DragItem(@JvmField val component: String?, @JvmField val placement: Placement?, val widgetId: Int? = null)
 
     private val catalogChanged = Runnable {
         catalogSignature = ""
@@ -246,7 +258,6 @@ internal class HomeActivity : Activity() {
         installRoot()
         createPages()
         createEditBar()
-        if (state != null) uninstallPackage = state.getString("uninstallPackage")
         createDock()
         restoreHome(state)
         if (Build.VERSION.SDK_INT >= 33) {
@@ -324,24 +335,20 @@ internal class HomeActivity : Activity() {
         editBar.background = glass.surface(28)
         Style.pad(editBar, 6)
         addEditButton("+", "Add widget") { newWidget() }
-        addEditButton("Apps", "Find apps to add") { pages.show(2, true) }
-        addEditButton("Dock", "Choose dock apps") { this.chooseDock() }
         addEditButton("⋯", "Launcher settings") { this.settings() }
         addEditButton("Done", "Done editing") { setEditing(false) }
         val bar = FrameLayout.LayoutParams(-1, Style.dp(this, 56f), Gravity.TOP)
         bar.setMargins(Style.dp(this, 12f), Style.dp(this, 4f), Style.dp(this, 12f), 0)
         root.addView(editBar, bar)
         widgetEditBar = Style.row(this)
-        val add = Style.button(this, "+ Widget", "Add widget") { newWidget() }
-        val done = Style.button(this, "Done", "Done editing") { setEditing(false) }
+        val add = Style.button(this, "+ Widget", "Add widget", glass.surface(24)) { newWidget() }
+        val done = Style.button(this, "Done", "Done editing", glass.surface(24)) { setEditing(false) }
         add.textSize = 16f
         done.textSize = 16f
         widgetEditBar.addView(add, LinearLayout.LayoutParams(Style.dp(this, 100f), Style.dp(this, 44f)))
         widgetEditBar.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         widgetEditBar.addView(done, LinearLayout.LayoutParams(Style.dp(this, 72f), Style.dp(this, 44f)))
         root.addView(widgetEditBar, FrameLayout.LayoutParams(bar))
-        dropTargets = AppDropTargets(this)
-        root.addView(dropTargets, FrameLayout.LayoutParams(bar))
     }
 
     private fun createDock() {
@@ -353,6 +360,7 @@ internal class HomeActivity : Activity() {
                         super.dispatchTouchEvent(event)
                 }
             }
+        dockLayer.setOnDragListener { _, event -> handleDockDrag(event, event.x - dockScroll.left) }
         dockScroll = scroll
         scroll.setHorizontalScrollBarEnabled(false)
         scroll.setFillViewport(true)
@@ -447,9 +455,9 @@ internal class HomeActivity : Activity() {
     }
 
     fun syncEditBar() {
-        if (!::editBar.isInitialized || !::dropTargets.isInitialized) return
+        if (!::editBar.isInitialized) return
         val widgetPage = pages.page == 0
-        val show = editing && dropTargets.visibility != View.VISIBLE
+        val show = editing
         editBar.visibility = if (show && !widgetPage) View.VISIBLE else View.GONE
         widgetEditBar.visibility = if (show && widgetPage) View.VISIBLE else View.GONE
         val pageAt = pages.layoutParams as FrameLayout.LayoutParams
@@ -674,7 +682,7 @@ internal class HomeActivity : Activity() {
         val bubble = Style.text(this, "", 26, Style.INK)
         letterBubble = bubble
         bubble.gravity = Gravity.CENTER
-        bubble.background = glass.surface(18)
+        bubble.background = Style.badge(this)
         bubble.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         bubble.visibility = View.INVISIBLE
         root.addView(
@@ -1478,6 +1486,7 @@ internal class HomeActivity : Activity() {
 
     fun iconTile(item: HomeStore.Icon): View {
         val app = app(item.component)
+        val folder = store.folders[item.component]
         val tile = FrameLayout(this)
         val center = Style.col(this)
         center.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
@@ -1485,22 +1494,23 @@ internal class HomeActivity : Activity() {
         val image = ImageView(this)
         image.setImageDrawable(if (app == null) defaultIcon() else icon(app))
         if (app != null) appImages[image] = id(app)
-        center.addView(image, LinearLayout.LayoutParams(Style.dp(this, 27f), Style.dp(this, 27f)))
-        val label = Style.text(this, if (app == null) "Unavailable" else label(app), 12, Style.INK)
+        center.addView(if (folder == null) image else folderImage(folder), LinearLayout.LayoutParams(Style.dp(this, 27f), Style.dp(this, 27f)))
+        val label = Style.text(this, folder?.name ?: if (app == null) "Unavailable" else label(app), 12, Style.INK)
         label.setShadowLayer(4f, 0f, 1f, -0x1000000)
         label.gravity = Gravity.CENTER
         label.maxLines = 2
         center.addView(label, LinearLayout.LayoutParams(-1, -2))
         tile.addView(center, FrameLayout.LayoutParams(-1, -1))
-        tile.contentDescription = if (app == null) "Unavailable app" else label(app)
-        tile.setOnClickListener { v: View? -> if (editing) iconMenu(item) else launch(app) }
+        tile.contentDescription = folder?.name ?: if (app == null) "Unavailable app" else label(app)
+        tile.setOnClickListener { v: View? -> if (folder != null) openFolder(item.component) else if (!editing) launch(app) }
         tile.setOnLongClickListener { v: View ->
             beginMove(v, item)
             true
         }
         if (editing) {
             val remove =
-                Style.button(this, "−", "Remove app from home") {
+                Style.button(this, "−", "Remove app from home", Style.badge(this)) {
+                    store.folders.remove(item.component)
                     store.icons.remove(item)
                     store.save()
                     renderLayout()
@@ -1518,8 +1528,6 @@ internal class HomeActivity : Activity() {
     }
 
     private fun beginAppDrag(source: View, item: DragItem): Boolean {
-        editingBeforeAppDrag = editing
-        dropTargets.show(item)
         if (
             !source.startDragAndDrop(
                 ClipData.newPlainText("App", item.component),
@@ -1528,71 +1536,17 @@ internal class HomeActivity : Activity() {
                 0,
             )
         ) {
-            dropTargets.finish()
             return true
         }
+        closeFolder()
         editing = true
         if (item.placement == null) pages.show(1, false)
         main.post { this.renderLayout() }
         return true
     }
 
-    fun dropApp(item: DragItem, uninstall: Boolean) {
-        val target = app(item.component)
-        if (target == null) {
-            Style.toast(this, "This app is unavailable")
-            return
-        }
-        if (uninstall) {
-            val request =
-                Intent(
-                    Intent.ACTION_DELETE,
-                    Uri.fromParts("package", target.componentName.packageName, null),
-                )
-            request.putExtra(Intent.EXTRA_RETURN_RESULT, true)
-            uninstallPackage = target.componentName.packageName
-            try {
-                startActivityForResult(request, REQUEST_UNINSTALL)
-            } catch (e: ActivityNotFoundException) {
-                uninstallPackage = null
-                Style.toast(this, "Android couldn’t open the uninstaller")
-            } catch (e: SecurityException) {
-                uninstallPackage = null
-                Style.toast(this, "Android couldn’t open the uninstaller")
-            }
-        } else {
-            val hidden: MutableSet<String?> = HashSet(hiddenApps())
-            hidden.add(item.component)
-            saveHidden(hidden)
-            Style.toast(this, target.label.toString() + " hidden from the drawer")
-        }
-        if (item.placement == null) {
-            setEditing(editingBeforeAppDrag)
-            pages.show(2, false)
-        }
-    }
-
-    private fun finishUninstall(result: Int) {
-        val name = uninstallPackage
-        uninstallPackage = null
-        if (result != RESULT_OK || name == null) return
-        try {
-            packageManager.getApplicationInfo(name, 0)
-            return
-        } catch (removed: NameNotFoundException) {
-            val prefix = "$name/"
-            store.icons.removeIf { icon: HomeStore.Icon -> icon.component!!.startsWith(prefix) }
-            store.dock.removeIf { key: String? -> key!!.startsWith(prefix) }
-            store.save()
-            val hidden: MutableSet<String?> = HashSet(hiddenApps())
-            if (hidden.removeIf { key: String? -> key!!.startsWith(prefix) }) saveHidden(hidden)
-            renderLayout()
-            reload()
-        }
-    }
-
     fun beginMove(v: View, item: Placement, widgetId: Int? = null) {
-        if (item is HomeStore.Icon && app(item.component) != null) {
+        if (item is HomeStore.Icon) {
             beginAppDrag(v, DragItem(item.component, item))
             return
         }
@@ -1611,19 +1565,160 @@ internal class HomeActivity : Activity() {
         if (!drag || !wasEditing) main.postDelayed({ this.renderLayout() }, 80)
     }
 
-    private fun iconMenu(icon: HomeStore.Icon) {
-        Glass.Builder(this)
-            .setTitle("Home app")
-            .setItems(arrayOf("Add to dock", "Remove from home")) { d: DialogInterface?, n: Int ->
-                if (n == 0) {
-                    if (!store.dock.contains(icon.component)) store.dock.add(icon.component)
-                } else {
-                    store.icons.remove(icon)
+    private fun folderImage(folder: HomeStore.Folder): View {
+        val grid = android.widget.GridLayout(this).apply {
+            rowCount = 2
+            columnCount = 2
+            background = Style.badge(this@HomeActivity)
+            Style.pad(this, 3)
+        }
+        folder.members.take(4).forEachIndexed { i, key ->
+            val image = ImageView(this)
+            image.setImageDrawable(app(key)?.let { icon(it) } ?: defaultIcon())
+            grid.addView(image, android.widget.GridLayout.LayoutParams(
+                android.widget.GridLayout.spec(i / 2, 1f), android.widget.GridLayout.spec(i % 2, 1f)
+            ).apply { width = 0; height = 0 })
+        }
+        return grid
+    }
+
+    private fun closeFolder() {
+        val overlay = folderOverlay ?: return
+        hideKeyboard()
+        root.removeView(overlay)
+        folderOverlay = null
+    }
+
+    private fun openFolder(key: String) {
+        val folder = store.folders[key] ?: return
+        closeFolder()
+        val overlay = FrameLayout(this)
+        folderOverlay = overlay
+        overlay.setBackgroundColor(0x55000000)
+        overlay.setOnClickListener { closeFolder() }
+        val panel = Style.col(this).apply {
+            background = glass.dialogSurface()
+            isClickable = true
+            isFocusableInTouchMode = true
+            Style.pad(this, 16)
+        }
+        val header = Style.row(this)
+        val title = EditText(this).apply {
+            setSingleLine()
+            setText(folder.name)
+            contentDescription = "Folder name"
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+            setOnEditorActionListener { _, _, _ -> clearFocus(); hideKeyboard(); true }
+            setOnFocusChangeListener { _, focused ->
+                if (!focused) {
+                    folder.name = text.toString().trim().ifEmpty { "Folder" }
+                    setText(folder.name)
+                    store.save()
+                    renderLayout()
                 }
-                store.save()
-                renderLayout()
             }
-            .show()
+        }
+        header.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(Style.button(this, "Done", "Close folder") { panel.requestFocus(); closeFolder() })
+        panel.addView(header)
+        val rows = Style.col(this)
+        folder.members.forEach { member ->
+            val app = app(member)
+            val name = app?.let { label(it) } ?: member.substringBefore('/')
+            val row = Style.row(this).apply {
+                contentDescription = name
+                background = Style.feedback()
+                val image = ImageView(this@HomeActivity)
+                image.setImageDrawable(app?.let { icon(it) } ?: defaultIcon())
+                val size = Style.dp(this@HomeActivity, 36f)
+                addView(image, LinearLayout.LayoutParams(size, size))
+                addView(Style.text(this@HomeActivity, name, 16, Style.INK))
+                setOnClickListener { closeFolder(); launch(app) }
+                setOnLongClickListener { beginAppDrag(it, DragItem(member, null, folder = key)) }
+            }
+            rows.addView(row, LinearLayout.LayoutParams(-1, Style.dp(this, 54f)))
+        }
+        panel.addView(android.widget.ScrollView(this).apply { addView(rows) })
+        val at = FrameLayout.LayoutParams((root.width * .84f).toInt(), -2, Gravity.CENTER)
+        at.setMargins(0, Style.dp(this, 60f), 0, Style.dp(this, 60f))
+        overlay.addView(panel, at)
+        root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
+        panel.requestFocus()
+    }
+
+    private fun handleDockDrag(event: DragEvent, localX: Float): Boolean {
+        val item = event.localState as? DragItem ?: return false
+        val key = item.component ?: return false
+        val edge = Style.dp(this, 20f)
+        val step = when {
+            event.action != DragEvent.ACTION_DRAG_LOCATION -> 0
+            localX < edge -> -Style.dp(this, 5f)
+            localX > dockScroll.width - edge -> Style.dp(this, 5f)
+            else -> 0
+        }
+        if (step != dockScrollStep) {
+            dockScroll.removeCallbacks(scrollDraggedDock)
+            dockScrollStep = step
+            if (step != 0) dockScroll.postOnAnimation(scrollDraggedDock)
+        }
+        if (event.action != DragEvent.ACTION_DRAG_LOCATION) cancelDockPreview()
+        when (event.action) {
+            DragEvent.ACTION_DRAG_LOCATION, DragEvent.ACTION_DROP -> {
+                val offset = (localX + dockScroll.scrollX - dock.paddingLeft) / dockSlotWidth
+                val slot = kotlin.math.floor(offset).toInt()
+                val fraction = offset - slot
+                val shown = (0 until dock.childCount).map { dock.getChildAt(it).tag as String }
+                val under = shown.getOrNull(slot)
+                val groupTarget = under != null && under != key && fraction in 0.26f..0.74f &&
+                    key !in store.folders
+                if (groupTarget) {
+                    cancelDockPreview()
+                    for (i in 0 until dock.childCount) dock.getChildAt(i).alpha = if (i == slot) .6f else 1f
+                    if (event.action == DragEvent.ACTION_DROP) {
+                        val grouped = store.group(item, checkNotNull(under), null)
+                        dockPreview = null
+                        main.post { renderLayout() }
+                        return grouped
+                    }
+                    return true
+                }
+                for (i in 0 until dock.childCount) dock.getChildAt(i).alpha = 1f
+                val insertion = (slot + if (fraction > .5f) 1 else 0).coerceIn(0, shown.size)
+                val before = shown.drop(insertion).firstOrNull { it != key }
+                val order = store.dock.toMutableList()
+                order.remove(key)
+                order.add(if (before == null) order.size else order.indexOf(before), key)
+                if (event.action == DragEvent.ACTION_DROP) {
+                    store.dock.clear()
+                    store.dock.addAll(order)
+                    store.icons.remove(item.placement as? HomeStore.Icon)
+                    store.extract(item.folder, key)
+                    store.save()
+                    dockPreview = null
+                    main.post { renderLayout() }
+                } else if (order == (dockPreview ?: store.dock)) {
+                    cancelDockPreview()
+                } else if (order != pendingDockOrder) {
+                    cancelDockPreview()
+                    pendingDockOrder = order
+                    // Crossing the gap on the way to an icon keeps the folder target in place.
+                    main.postDelayed(previewDockOrder, 140)
+                }
+            }
+            DragEvent.ACTION_DRAG_EXITED, DragEvent.ACTION_DRAG_ENDED -> {
+                for (i in 0 until dock.childCount) dock.getChildAt(i).alpha = 1f
+                if (dockPreview != null) {
+                    dockPreview = null
+                    renderDock()
+                }
+            }
+        }
+        return true
+    }
+
+    private fun cancelDockPreview() {
+        main.removeCallbacks(previewDockOrder)
+        pendingDockOrder = null
     }
 
     fun renderDock() {
@@ -1639,31 +1734,36 @@ internal class HomeActivity : Activity() {
         dockIconSize = Style.dp(this, compactIcon * dockSizePercent / 100f)
         val padding = Style.dp(this, 5 * dockSizePercent / 100f)
         dock.setPadding(padding, 0, padding, 0)
-        for (key in store.dock) {
-            val app = app(key) ?: continue
-            val item = Style.col(this)
-            item.gravity = Gravity.CENTER
+        for (key in dockPreview ?: store.dock) {
+            val app = app(key)
+            val folder = store.folders[key]
+            if (app == null && folder == null) continue
+            val name = folder?.name ?: label(checkNotNull(app))
+            val item = FrameLayout(this)
             val image = ImageView(this)
-            image.setImageDrawable(icon(app))
-            ensureDockArtwork(app)
-            appImages[image] = id(app)
-            item.addView(image, LinearLayout.LayoutParams(dockIconSize, dockIconSize))
-            item.contentDescription = "Open " + label(app)
+            if (app != null) {
+                image.setImageDrawable(icon(app))
+                ensureDockArtwork(app)
+                appImages[image] = key
+            }
+            item.addView(if (folder == null) image else folderImage(folder), FrameLayout.LayoutParams(dockIconSize, dockIconSize, Gravity.CENTER))
+            item.tag = key
+            item.contentDescription = "Open $name"
             dock.addView(item, LinearLayout.LayoutParams(dockSlotWidth, -1))
-            item.setOnClickListener { v: View? ->
-                if (editing) dockMenu(key, label(app)) else launch(app)
-            }
-            item.setOnLongClickListener { v: View? ->
-                setEditing(true)
-                dockMenu(key, label(app))
-                true
+            item.setOnClickListener { if (folder != null) openFolder(key) else if (!editing) launch(app) }
+            item.setOnLongClickListener { beginAppDrag(it, DragItem(key, null, fromDock = true)) }
+            if (editing) {
+                val remove = Style.button(this, "−", "Remove $name from dock", Style.badge(this)) {
+                    store.dock.remove(key)
+                    store.folders.remove(key)
+                    store.save()
+                    renderDock()
+                }
+                val size = Style.dp(this, 30f)
+                item.addView(remove, FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.START))
             }
         }
-        if (editing) {
-            val add = Style.button(this, "+", "Choose dock apps") { this.chooseDock() }
-            dock.addView(add, LinearLayout.LayoutParams(dockSlotWidth, -1))
-        }
-        dockHasContent = dock.childCount > 0
+        dockHasContent = editing || dock.childCount > 0
         pages.homeBottom(if (dockHasContent) Style.dp(this, (dockHeight + 16).toFloat()) else 0)
         positionDock()
     }
@@ -1679,9 +1779,9 @@ internal class HomeActivity : Activity() {
                 )
                 .toInt()
         val padding = dock.paddingLeft + dock.paddingRight
-        var width = 0
+        var width = if (editing) minOf(available, preferredDockSlotWidth + padding) else 0
         if (count > 0 && available > 0) {
-            // Keep five apps visible when their artwork and touch targets fit.
+            // Compress spacing before allowing the dock to scroll.
             val minSlot =
                 max(
                         Style.dp(this, GlassDock.MIN_TAP_TARGET_DP.toFloat()).toDouble(),
@@ -1693,7 +1793,7 @@ internal class HomeActivity : Activity() {
                         preferredDockSlotWidth.toDouble(),
                         max(
                             minSlot.toDouble(),
-                            ((available - padding) / min(5.0, count.toDouble())).toDouble(),
+                            ((available - padding) / count).toDouble(),
                         ),
                     )
                     .toInt()
@@ -1709,51 +1809,6 @@ internal class HomeActivity : Activity() {
             width = min(available.toDouble(), (count * slot + padding).toDouble()).toInt()
         }
         glassDock!!.position(started && dockHasContent && width > 0, width, dockHeight)
-    }
-
-    private fun dockMenu(key: String?, label: String) {
-        Glass.Builder(this)
-            .setTitle(label)
-            .setItems(arrayOf("Move left", "Move right", "Remove from dock")) {
-                d: DialogInterface?,
-                n: Int ->
-                val i = store.dock.indexOf(key)
-                if (i < 0) return@setItems
-                if (n == 2) {
-                    store.dock.removeAt(i)
-                } else {
-                    val j = i + (if (n == 0) -1 else 1)
-                    if (j >= 0 && j < store.dock.size) Collections.swap(store.dock, i, j)
-                }
-                store.save()
-                renderLayout()
-            }
-            .show()
-    }
-
-    private fun chooseDock() {
-        val snapshot = ArrayList(apps)
-        val names = arrayOfNulls<String>(snapshot.size)
-        val chosen = BooleanArray(snapshot.size)
-        val selected = LinkedHashSet(store.dock)
-        for (i in snapshot.indices) {
-            names[i] = label(snapshot[i])
-            chosen[i] = selected.contains(id(snapshot[i]))
-        }
-        Glass.Builder(this)
-            .setTitle("Your dock")
-            .setMultiChoiceItems(names, chosen) { d: DialogInterface?, n: Int, on: Boolean ->
-                val key = id(snapshot[n])
-                if (on) selected.add(key) else selected.remove(key)
-            }
-            .setPositiveButton("Save") { d: DialogInterface?, n: Int ->
-                store.dock.clear()
-                store.dock.addAll(selected)
-                store.save()
-                renderLayout()
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
     }
 
     private fun settings() {
@@ -2276,12 +2331,14 @@ internal class HomeActivity : Activity() {
     }
 
     fun goHome() {
+        closeFolder()
         if (search.length() > 0) search.setText("")
         setEditing(false)
         pages.show(1, true)
     }
 
     private fun back() {
+        if (folderOverlay != null) { closeFolder(); return }
         if (pages.drawerProgress() > 0) {
             hideKeyboard()
             pages.show(1, true)
@@ -2398,7 +2455,6 @@ internal class HomeActivity : Activity() {
         ) {
             glassDock!!.leaving()
         }
-        dropTargets.finish()
         started = false
         closeWallpaperGate()
         WallpaperRotation.protectTransition(false)
@@ -2444,7 +2500,6 @@ internal class HomeActivity : Activity() {
 
     override fun onSaveInstanceState(s: Bundle) {
         s.putInt("page", pages.page)
-        s.putString("uninstallPackage", uninstallPackage)
         if (pages.page == 2) {
             var drawerState = drawerStateToRestore
             if (drawerState == null) {
@@ -2478,10 +2533,6 @@ internal class HomeActivity : Activity() {
     override fun onActivityResult(q: Int, r: Int, d: Intent?) {
         super.onActivityResult(q, r, d)
         if (SettingsDocuments.result(this, q, r, d)) return
-        if (q == REQUEST_UNINSTALL) {
-            finishUninstall(r)
-            return
-        }
         if (q == WallpaperRotation.REQUEST_FOLDER) {
             if (r == RESULT_OK && d != null) {
                 val size = wallpaperSize()
@@ -2502,7 +2553,6 @@ internal class HomeActivity : Activity() {
 
     companion object {
         private const val HOME_IDLE_MS: Long = 1000
-        private const val REQUEST_UNINSTALL = 81
         private const val DOCK_SIZE_PREF = "dockSizePercent"
         private val DOCK_SIZES = intArrayOf(100, 115, 130, 150, 175, 200)
         const val WALLPAPER_FADE_MS: Long = 1500

@@ -62,7 +62,8 @@ internal object SettingsBackup {
         val hidden = (values["hidden"] as? Set<*>)?.map { it as String }?.sorted().orEmpty()
         return JSONObject()
             .put("format", format)
-            .put("version", 1)
+            .put("version", if (jsonArray("folders").length() == 0) 1 else 2)
+            .put("folders", jsonArray("folders"))
             .put("installation", installation)
             .put("dock", jsonArray("dock"))
             .put("dockSizePercent", values["dockSizePercent"] ?: 130)
@@ -103,20 +104,39 @@ internal object SettingsBackup {
         require(
             reader.nextClean() == '\u0000' &&
                 root.text("format") == format &&
-                root.integer("version", 1..1) == 1
+                root.integer("version", 1..2) in 1..2
         ) {
             "Unsupported settings backup"
         }
         val sameInstall = root.text("installation") == installation
+        val folders = if (root.getInt("version") == 2) root.getJSONArray("folders") else JSONArray()
+        if (root.getInt("version") == 2) require(folders.length() > 0)
+        val folderIds = mutableSetOf<String>()
+        val placedFolders = mutableSetOf<String>()
+        for (i in 0 until folders.length()) {
+            val folder = folders.getJSONObject(i)
+            val id = folder.text("id")
+            require(id.startsWith("folder:") && '/' !in id && folderIds.add(id))
+            folder.text("name")
+            val members = folder.getJSONArray("members")
+            require(members.length() >= 2)
+            require((0 until members.length()).map { component(members.get(it) as String) }.distinct().size == members.length())
+        }
+        fun shortcut(value: String): String {
+            if (value !in folderIds) return component(value)
+            require(placedFolders.add(value))
+            return value
+        }
         fun components(key: String): List<String> {
             val array = root.getJSONArray(key)
-            val list = (0 until array.length()).map { component(array.get(it) as String) }
+            val list = (0 until array.length()).map { if (key == "dock") shortcut(array.get(it) as String) else component(array.get(it) as String) }
             require(list.distinct().size == list.size)
             return list
         }
         val values =
             mutableMapOf<String, Any>(
                 "schema" to 3,
+                "folders" to folders.toString(),
                 "dock" to JSONArray(components("dock")).toString(),
                 "hidden" to components("hiddenApps").toSet(),
                 "dockSizePercent" to root.integer("dockSizePercent", 100..200),
@@ -168,7 +188,7 @@ internal object SettingsBackup {
                     rows[page][row] = occupied or mask
                 }
                 if (group == "icons") {
-                    component(item.text("component"))
+                    shortcut(item.text("component"))
                     continue
                 }
                 item.text("name")
@@ -195,6 +215,7 @@ internal object SettingsBackup {
             }
             values[group] = items.toString()
         }
+        require(placedFolders == folderIds)
         return values
     }
 }

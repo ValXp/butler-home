@@ -120,8 +120,7 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
     fun tile(stack: HomeStore.Stack): View {
         stack.maxHostHeightPx = 0
         val tile = FrameLayout(activity).apply {
-            background = activity.glass.surface(16)
-            clipToOutline = true
+            // The provider owns the widget surface.
             Style.pad(this, 2)
         }
         val content: FrameLayout = WidgetViewport(activity)
@@ -142,7 +141,7 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
             val position =
                 Style.text(activity, "${stack.selected + 1}/${stack.ids.size}", 11, Style.INK)
             position.tag = "stack-position"
-            position.background = activity.glass.surface(12)
+            position.background = Style.badge(activity)
             position.setPadding(Style.dp(activity, 5f), 0, Style.dp(activity, 5f), 0)
             tile.addView(position, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END))
         }
@@ -161,11 +160,11 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
             val size = Style.dp(activity, 44f)
             val inset = Style.dp(activity, 7f)
             val minus = Style.button(activity, "−", "Remove $name",
-                InsetDrawable(activity.glass.surface(20), inset)) { confirmRemove(stack) }
+                InsetDrawable(Style.badge(activity), inset)) { confirmRemove(stack) }
             tile.addView(minus, FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.START))
             val corner =
                 ImageButton(activity).apply {
-                    background = InsetDrawable(activity.glass.surface(20), inset)
+                    background = InsetDrawable(Style.badge(activity), inset)
                     setPadding(0, 0, 0, 0)
                     setImageResource(R.drawable.ic_widget_resize)
                     contentDescription = "Resize $name"
@@ -211,7 +210,7 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
         manager.getAppWidgetInfo(id)?.loadLabel(activity.packageManager) ?: "Unavailable widget"
 
     private fun resizeHandle(handle: View, tile: View, stack: HomeStore.Stack) {
-        val preview = activity.glass.surface(18)
+        val preview = Style.dropOutline(activity)
         var startX = 0f
         var startY = 0f
         var width = stack.w
@@ -288,7 +287,7 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
         val name = provider?.loadLabel(activity.packageManager) ?: component?.shortClassName
         return android.widget.Button(activity).apply {
             backgroundTintList = null
-            background = activity.glass.surface(16)
+            background = Style.feedback()
             Style.legible(this)
             text = if (name == null) "Reconnect widget" else "Reconnect widget\n$name"
             gravity = Gravity.CENTER
@@ -802,7 +801,7 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
 
     private fun memberEditor(s: HomeStore.Stack): View {
         val body = Style.col(activity)
-        body.background = activity.glass.surface(18)
+        body.setBackgroundColor(0xee242428.toInt())
         val rows = Style.col(activity)
         val scroll = ScrollView(activity).apply { addView(rows) }
         body.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -831,7 +830,7 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
             )
             row.setOnDragListener { view, event ->
                 val drag =
-                    event.localState as? HomeActivity.DragItem ?: return@setOnDragListener false
+                    event.localState as? HomeStore.DragItem ?: return@setOnDragListener false
                 val moved = drag.widgetId ?: return@setOnDragListener false
                 if (drag.placement !== s) return@setOnDragListener false
                 when (event.action) {
@@ -861,7 +860,7 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
     private fun rename(s: HomeStore.Stack) {
         val input = EditText(activity).apply {
             backgroundTintList = null
-            background = activity.glass.surface(16, GlassControl.DRAWER_OPACITY)
+            background = null
             Style.pad(this, 12)
         }
         input.setSingleLine()
@@ -898,6 +897,8 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
         val row = Style.row(activity)
         val columns = NumberPicker(activity)
         val rows = NumberPicker(activity)
+        columns.textColor = Style.INK
+        rows.textColor = Style.INK
         columns.minValue = 1
         columns.maxValue = 4
         columns.value = s.w

@@ -57,12 +57,28 @@ internal object Style {
         parent.addView(View(context), LinearLayout.LayoutParams(1, dp(context, height.toFloat())))
     }
 
+    fun badge(context: Context) = android.graphics.drawable.GradientDrawable().apply {
+        cornerRadius = dp(context, 16f).toFloat()
+        setColor(0xdf303036.toInt())
+    }
+
+    fun dropOutline(context: Context) = android.graphics.drawable.GradientDrawable().apply {
+        cornerRadius = dp(context, 12f).toFloat()
+        setColor(0x18111111)
+        setStroke(dp(context, 2f), ACCENT)
+    }
+
+    fun feedback() = android.graphics.drawable.RippleDrawable(
+        android.content.res.ColorStateList.valueOf(0x35ffffff), null,
+        android.graphics.drawable.ColorDrawable(android.graphics.Color.WHITE)
+    )
+
     @JvmStatic
     fun button(
         context: HomeActivity,
         glyph: String,
         label: String,
-        material: Drawable = context.glass.surface(24),
+        material: Drawable = feedback(),
         action: Runnable,
     ) =
         text(context, glyph, 22, INK).apply {

@@ -125,6 +125,22 @@ class WidgetEditingInstrumentation : Instrumentation() {
                 error("Widget control was never laid out: ${view.contentDescription}")
             }
             val handle = tile(2).getChildAt(tile(2).childCount - 1)
+            fun capture(name: String) {
+                uiAutomation.waitForIdle(400, 5000)
+                val bitmap = uiAutomation.takeScreenshot()
+                java.io.File(targetContext.getExternalFilesDir(null), "$name.png").outputStream().use {
+                    bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                }
+                bitmap.recycle()
+            }
+            check(tile(2).background == null)
+            capture("widget-edit")
+            onMain { handle.performClick() }
+            settle()
+            check(visibleViews().any { it.contentDescription == "Widget columns" })
+            capture("widget-size")
+            onMain { visibleViews().filterIsInstance<TextView>().first { it.text.toString().equals("Cancel", true) }.performClick() }
+            settle()
             val corner = middle(handle)
             drag(corner, Point(corner.x + grid.cellW().toInt(), corner.y), false)
             check(store.stacks[2].w == 3) { "Corner resize failed" }

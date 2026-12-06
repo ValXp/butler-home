@@ -164,7 +164,7 @@ internal class Pages(c: Context) : ViewGroup(c) {
                 .measure(
                     MeasureSpec.makeMeasureSpec(childWidth, MeasureSpec.EXACTLY),
                     MeasureSpec.makeMeasureSpec(
-                        (childHeight - bottom).coerceAtLeast(1),
+                        if (i == 3) homeBottom else (childHeight - bottom).coerceAtLeast(1),
                         MeasureSpec.EXACTLY,
                     ),
                 )
@@ -176,7 +176,11 @@ internal class Pages(c: Context) : ViewGroup(c) {
         for (i in 0..<childCount) {
             val child = getChildAt(i)
             val left = (if (i == 3) 1 else i) * w
-            val top = if (i == 2) drawerTop else 0
+            val top = when (i) {
+                2 -> drawerTop
+                3 -> height - homeBottom
+                else -> 0
+            }
             child.layout(left, top, left + child.measuredWidth, top + child.measuredHeight)
         }
         if (lastWidth != w) {

@@ -11,7 +11,7 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.ScrollView
 import android.widget.SeekBar
-import dev.butlerhome.launcher.HomeActivity.DragItem
+import dev.butlerhome.launcher.HomeStore.DragItem
 import dev.butlerhome.launcher.HomeStore.Placement
 import java.util.Arrays
 import java.util.Stack
@@ -30,8 +30,9 @@ internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGrou
     private var shadeGesture = false
     private var hoverX = -1
     private var hoverY = -1
+    private var overIcon = false
     private var dragging: DragItem? = null
-    private val dropGlass by lazy { activity.glass.surface(16).also { it.callback = this } }
+    private val dropOutline by lazy { Style.dropOutline(activity).also { it.callback = this } }
     private val dropGlyph = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         textSize = Style.dp(activity, 24f).toFloat()
@@ -132,6 +133,7 @@ internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGrou
                 DragEvent.ACTION_DRAG_LOCATION -> {
                     hoverX = max(0.0, min(3.0, (event.x / cellW()).toInt().toDouble())).toInt()
                     hoverY = rowAt(event.y)
+                    overIcon = iconArea(event, hoverX, hoverY)
                     invalidate()
                     return@setOnDragListener true
                 }
@@ -139,7 +141,7 @@ internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGrou
                 DragEvent.ACTION_DROP -> {
                     val x = max(0.0, min(3.0, (event.x / cellW()).toInt().toDouble())).toInt()
                     val y = rowAt(event.y)
-                    val ok = drop(item, x, y)
+                    val ok = drop(item, x, y, iconArea(event, x, y))
                     if (!ok) Style.toast(activity, "That space is occupied")
                     run {
                         hoverY = -1
@@ -173,9 +175,22 @@ internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGrou
         }
     }
 
-    private fun drop(item: DragItem, x: Int, y: Int): Boolean {
+    private fun iconArea(event: DragEvent, x: Int, y: Int): Boolean {
+        val across = event.x / cellW() - x
+        val down = (event.y - topOf(y)) / cellH()
+        return across in 0.22f..0.78f && down in 0.04f..0.85f
+    }
+
+    private fun drop(item: DragItem, x: Int, y: Int, centerDrop: Boolean): Boolean {
         val store = activity.store
-        val source = item.placement ?: return page == 1 && store.addIcon(checkNotNull(item.component), x, y) != null
+        if (item.component != null && page == 1) {
+            val target = store.icons.firstOrNull { it.page == page && it.x == x && it.y == y }
+            if (target != null && target !== item.placement && centerDrop) {
+                return store.group(item, target.component, target)
+            }
+            return store.placeShortcut(item, x, y)
+        }
+        val source = item.placement ?: return false
         if (source !is HomeStore.Stack) return store.move(source, page, x, y)
         val target = store.stackAt(page, x, y, source)
         val member = item.widgetId
@@ -324,11 +339,20 @@ internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGrou
         }
         val free = activity.store.vacant(source.takeIf { drag.widgetId == null }, page, left, hoverY, width, height)
         val rect = target?.let { bounds(it) } ?: bounds(left, hoverY, width, height)
-        dropGlass.bounds = rect
-        dropGlass.draw(c)
-        val valid = target != null || free
+        dropOutline.bounds = rect
+        dropOutline.draw(c)
+        val neighbor = activity.store.icons.firstOrNull {
+            it !== source && it.page == page && it.x == left && it.y == hoverY
+        }
+        val appTarget = page == 1 && drag.component != null && neighbor != null
+        val grouping = appTarget && overIcon
+        val canGroup = grouping && activity.store.canGroup(drag, checkNotNull(neighbor).component)
+        val canSwap = appTarget && !overIcon &&
+            (source != null || activity.store.findFree(null, page, 1, 1) != null)
+        val valid = target != null || free || canGroup || canSwap
         dropGlyph.color = if (valid) Style.INK else 0xffffb4ab.toInt()
-        c.drawText(if (valid) "✓" else "×", rect.exactCenterX(),
+        val glyph = when { canGroup -> "+"; valid -> "✓"; else -> "×" }
+        c.drawText(glyph, rect.exactCenterX(),
             rect.exactCenterY() - (dropGlyph.ascent() + dropGlyph.descent()) / 2, dropGlyph)
     }
 

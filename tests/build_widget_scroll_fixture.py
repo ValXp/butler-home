@@ -17,22 +17,18 @@ def main():
     with tempfile.TemporaryDirectory() as directory:
         fixture = Path(directory)
         shutil.copytree(ROOT / "src", fixture / "src")
-        shutil.copyfile(ROOT / "tests/WidgetScrollInstrumentation.kt",
-                        fixture / "src/WidgetScrollInstrumentation.kt")
-        shutil.copyfile(ROOT / "tests/WidgetEditingInstrumentation.kt",
-                        fixture / "src/WidgetEditingInstrumentation.kt")
+        tests = ("WidgetScrollInstrumentation", "WidgetEditingInstrumentation", "ShortcutInstrumentation")
+        for name in tests:
+            shutil.copyfile(ROOT / f"tests/{name}.kt", fixture / f"src/{name}.kt")
         (fixture / "res").symlink_to(ROOT / "res", target_is_directory=True)
         for name in ("build.py", "kotlin_build.py"):
             shutil.copyfile(ROOT / name, fixture / name)
         manifest = ET.parse(ROOT / "AndroidManifest.xml")
-        ET.SubElement(manifest.getroot(), "instrumentation", {
-            ANDROID + "name": ".WidgetScrollInstrumentation",
-            ANDROID + "targetPackage": PACKAGE,
-        })
-        ET.SubElement(manifest.getroot(), "instrumentation", {
-            ANDROID + "name": ".WidgetEditingInstrumentation",
-            ANDROID + "targetPackage": PACKAGE,
-        })
+        for name in tests:
+            ET.SubElement(manifest.getroot(), "instrumentation", {
+                ANDROID + "name": "." + name,
+                ANDROID + "targetPackage": PACKAGE,
+            })
         manifest.write(fixture / "AndroidManifest.xml", encoding="utf-8")
         profile = fixture / "profile.json"
         profile.write_text(json.dumps({"applicationId": PACKAGE}))

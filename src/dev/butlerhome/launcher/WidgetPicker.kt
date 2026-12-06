@@ -98,7 +98,7 @@ internal class WidgetPicker(
         search.textSize = 16f
         search.setTextColor(Style.INK)
         search.setHintTextColor(Style.MUTED)
-        search.background = activity.glass.surface(26, GlassControl.DRAWER_OPACITY)
+        search.background = null
         Style.pad(search, 14)
         view.addView(search, LinearLayout.LayoutParams(-1, Style.dp(activity, 52f)))
         list = ListView(activity)
@@ -244,7 +244,7 @@ internal class WidgetPicker(
         private var layout = false
 
         init {
-            background = c.glass.surface(16, GlassControl.DRAWER_OPACITY)
+            background = Style.feedback()
             clipChildren = true
             clipToPadding = true
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS

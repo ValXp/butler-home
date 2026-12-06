@@ -39,6 +39,17 @@ internal class HomeStore(@JvmField val prefs: android.content.SharedPreferences)
         lateinit var component: String
     }
 
+    class DragItem(
+        val component: String?,
+        val placement: Placement?,
+        val widgetId: Int? = null,
+        val fromDock: Boolean = false,
+        val folder: String? = null,
+    )
+
+    class Folder(var name: String, val members: MutableList<String>)
+    val folders = linkedMapOf<String, Folder>()
+
     @JvmField val dock = ArrayList<String>()
     @JvmField val stacks = ArrayList<Stack>()
     @JvmField val icons = ArrayList<Icon>()
@@ -48,6 +59,12 @@ internal class HomeStore(@JvmField val prefs: android.content.SharedPreferences)
     }
 
     fun load() {
+        readArray("folders", "folder") { items, i ->
+            val json = items.getJSONObject(i)
+            val members = json.getJSONArray("members")
+            folders[json.getString("id")] = Folder(json.getString("name"),
+                MutableList(members.length()) { members.getString(it) })
+        }
         readArray("dock", "dock") { items, i ->
             val id = items.getString(i)
             if (id !in dock) dock.add(id)
@@ -257,19 +274,66 @@ internal class HomeStore(@JvmField val prefs: android.content.SharedPreferences)
         save()
     }
 
-    fun addIcon(component: String, x: Int, y: Int): Icon? {
-        val icon = Icon()
-        icon.component = component
+    private fun replaceShortcut(old: String, replacement: String?, icon: Icon?) {
+        if (icon != null) {
+            if (replacement == null) icons.remove(icon) else icon.component = replacement
+        } else {
+            val i = dock.indexOf(old)
+            if (i >= 0) {
+                dock.removeAt(i)
+                if (replacement != null && replacement !in dock) dock.add(i, replacement)
+            }
+        }
+    }
+
+    fun extract(folderKey: String?, member: String) {
+        val folder = folders[folderKey] ?: return
+        if (!folder.members.remove(member) || folder.members.size > 1) return
+        val key = checkNotNull(folderKey)
+        replaceShortcut(key, folder.members.firstOrNull(), icons.firstOrNull { it.component == key })
+        folders.remove(key)
+    }
+
+    fun canGroup(item: DragItem, target: String): Boolean {
+        val key = item.component ?: return false
+        if (key == target || key in folders || item.folder == target) return false
+        return folders[target]?.members?.contains(key) != true
+    }
+
+    fun group(item: DragItem, target: String, icon: Icon?): Boolean {
+        if (!canGroup(item, target)) return false
+        val key = checkNotNull(item.component)
+        val existing = folders[target]
+        if (existing == null) {
+            val id = "folder:" + UUID.randomUUID()
+            folders[id] = Folder("Folder", mutableListOf(target, key))
+            replaceShortcut(target, id, icon)
+        } else existing.members.add(key)
+        icons.remove(item.placement as? Icon)
+        if (item.fromDock) dock.remove(key)
+        extract(item.folder, key)
+        save()
+        return true
+    }
+
+    fun placeShortcut(item: DragItem, x: Int, y: Int): Boolean {
+        val component = item.component ?: return false
+        val source = item.placement as? Icon
+        if (x !in 0 until COLS || y !in 0 until HOME_ROWS) return false
+        if (!vacant(source, 1, x, y, 1, 1)) {
+            val neighbor = icons.firstOrNull { it.page == 1 && it.x == x && it.y == y } ?: return false
+            val space = source?.takeIf { it.page == 1 }?.let { intArrayOf(it.x, it.y) } ?: findFree(null, 1, 1, 1) ?: return false
+            neighbor.x = space[0]
+            neighbor.y = space[1]
+        }
+        val icon = source ?: Icon().also { it.component = component; icons.add(it) }
+        icon.page = 1
         icon.x = x
         icon.y = y
-        if (!vacant(icon, 1, x, y, 1, 1)) {
-            val free = findFree(icon, 1, 1, 1) ?: return null
-            icon.x = free[0]
-            icon.y = free[1]
-        }
-        icons.add(icon)
+        if (item.fromDock) dock.remove(component)
+        extract(item.folder, component)
         save()
-        return icon
+        return true
     }
 
     fun save() {
@@ -292,11 +356,16 @@ internal class HomeStore(@JvmField val prefs: android.content.SharedPreferences)
         } catch (error: JSONException) {
             throw IllegalStateException(error)
         }
+        val folderJson = JSONArray().apply {
+            for ((id, folder) in folders) put(JSONObject().put("id", id)
+                .put("name", folder.name).put("members", JSONArray(folder.members)))
+        }.toString()
         val dockJson = JSONArray(dock).toString()
         val stacksJson = savedStacks.toString()
         val iconsJson = savedIcons.toString()
         if (
             prefs.getInt("schema", 0) == 3 &&
+                folderJson == prefs.getString("folders", "") &&
                 dockJson == prefs.getString("dock", "") &&
                 stacksJson == prefs.getString("stacks", "") &&
                 iconsJson == prefs.getString("icons", "")
@@ -305,6 +374,7 @@ internal class HomeStore(@JvmField val prefs: android.content.SharedPreferences)
         }
         prefs
             .edit()
+            .putString("folders", folderJson)
             .putString("dock", dockJson)
             .putString("stacks", stacksJson)
             .putString("icons", iconsJson)
