@@ -80,6 +80,11 @@ javac -cp build/test -d build/test tests/BoxBlurTest.java
 kotlin -cp build/test dev.butlerhome.launcher.BoxBlurTest
 ```
 
+On Android 13 and newer, the dock, app drawer, and search pill use a native
+port of the [Glisse wallpaper lens](https://github.com/0kzh/glisse/blob/91ea5e93786588b57c952ba28add1a4192caecc0/src/internal/optics.ts)
+when a launcher wallpaper is available. The [Glisse MIT license](res/raw/glisse_license.txt)
+is included in the APK.
+
 Released under the MIT License.
 
 ## Settings round-trip test
