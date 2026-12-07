@@ -2610,8 +2610,21 @@ internal class HomeActivity : Activity() {
             val image = d?.data
             if (r == RESULT_OK && image != null) {
                 val size = wallpaperSize()
-                rotation.chooseImage(image, size[0], size[1]) { result ->
-                    applyRotation(result)
+                Style.toast(this, "Applying wallpaper…")
+                // Show the screen crop as soon as it decodes. Android can take substantially
+                // longer to persist the wallpaper, particularly for detailed photographs.
+                val preview = View(this)
+                rotation.chooseImage(image, size[0], size[1], { crop ->
+                    preview.background = WallpaperScene(crop, size[0], size[1])
+                    root.addView(preview, 0, FrameLayout.LayoutParams(-1, -1))
+                }) { result ->
+                    result.frame?.let { frame ->
+                        pendingWallpaper = null
+                        wallpaperFade?.end()
+                        showWallpaper(frame, null, 0)
+                        main.removeCallbacks(rotationTick)
+                    }
+                    root.removeView(preview)
                     if (result.error != null) Style.toast(this, result.error)
                 }
             }

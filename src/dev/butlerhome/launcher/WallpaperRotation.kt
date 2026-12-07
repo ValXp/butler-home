@@ -47,24 +47,26 @@ internal class WallpaperRotation(c: Context, @JvmField val clock: Clock, @JvmFie
 
     fun interface Sink {
         @Throws(IOException::class)
-        fun apply(image: Bitmap): Int
+        fun apply(image: File, width: Int, height: Int): Int
     }
 
     internal class SystemSink(c: Context) : Sink {
         val manager: WallpaperManager = c.getSystemService(WallpaperManager::class.java)
 
         @Throws(IOException::class)
-        override fun apply(image: Bitmap): Int {
+        override fun apply(image: File, width: Int, height: Int): Int {
             if (!manager.isWallpaperSupported || !manager.isSetWallpaperAllowed) {
                 throw IOException("Wallpaper changes are unavailable")
             }
             // Home only. Android replaces the home engine; never target FLAG_LOCK or call clear().
-            return manager.setBitmap(
-                image,
-                Rect(0, 0, image.width, image.height),
-                false,
-                WallpaperManager.FLAG_SYSTEM
-            )
+            return image.inputStream().use { input ->
+                manager.setStream(
+                    input,
+                    Rect(0, 0, width, height),
+                    false,
+                    WallpaperManager.FLAG_SYSTEM
+                )
+            }
         }
     }
 
@@ -146,10 +148,18 @@ internal class WallpaperRotation(c: Context, @JvmField val clock: Clock, @JvmFie
         submit({ rotate(tree, width, height, true) { true } }, done)
     }
 
-    fun chooseImage(uri: Uri, width: Int, height: Int, done: Consumer<Result>) {
+    fun chooseImage(
+        uri: Uri,
+        width: Int,
+        height: Int,
+        preview: Consumer<Bitmap>,
+        done: Consumer<Result>
+    ) {
         submit({
             try {
-                saveImage(decode(uri, width, height), uri, width, height, null, false) { true }
+                val crop = decode(uri, width, height)
+                main.post { if (!closed) preview.accept(crop) }
+                saveImage(crop, uri, width, height, null, false) { true }
             } catch (e: Exception) {
                 Result(null, "Couldn’t use this photo. Choose another image.", false)
             }
@@ -382,7 +392,7 @@ internal class WallpaperRotation(c: Context, @JvmField val clock: Clock, @JvmFie
                     nextFile.delete()
                     return Result(null, null, false)
                 }
-                val wallpaperId = sink.apply(crop)
+                val wallpaperId = sink.apply(nextFile, crop.width, crop.height)
                 if (wallpaperId <= 0) {
                     throw IOException(
                         "Android did not apply the wallpaper. The last image is kept."
