@@ -41,7 +41,7 @@ internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGrou
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         // Only touches unclaimed by child widgets arrive here. Never intercept provider gestures.
-        if (CompanionConfig.ENABLED && page == 1 && !activity.editing) {
+        if (page == 1 && !activity.editing && activity.swipeDownNotificationsActive()) {
             val action = event.actionMasked
             if (action == MotionEvent.ACTION_DOWN) {
                 blankX = event.x

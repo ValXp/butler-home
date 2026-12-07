@@ -12,7 +12,6 @@ import android.app.WallpaperManager
 import android.app.WallpaperManager.OnColorsChangedListener
 import android.app.role.RoleManager
 import android.content.ActivityNotFoundException
-import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ComponentName
 import android.content.Context
@@ -149,6 +148,12 @@ internal class HomeActivity : Activity() {
     private var preferredDockSlotWidth = 0
     private var dockSlotWidth = 0
     private var appearanceDialog: AlertDialog? = null
+    private var settingsDialog: AlertDialog? = null
+    private var settingsSwipeDownSwitch: android.widget.Switch? = null
+    private var updatingSwipeDownSwitch = false
+    private var swipeDownNotifications = false
+    private var shadeServiceEnabled = false
+    private var pendingSwipeDownEnable = false
     private var wallpaper: WallpaperManager? = null
     private var wallpaperGeneration = 0
     private val systemBarShade = SystemBarShade()
@@ -469,6 +474,8 @@ internal class HomeActivity : Activity() {
         if (dockSizePercent !in DOCK_SIZES) {
             dockSizePercent = GlassDock.DEFAULT_SIZE_PERCENT
         }
+        swipeDownNotifications = store.prefs.getBoolean(SWIPE_DOWN_NOTIFICATIONS_PREF, false)
+        shadeServiceEnabled = NotificationShadeService.isEnabled(this)
         scroll.addView(dock, FrameLayout.LayoutParams(-2, -1))
         glassDock = GlassDock(this, scroll, dockLayer)
         highRefresh = HomeRefresh(this, root, pages, list, scroll, rail, search)
@@ -1981,49 +1988,140 @@ internal class HomeActivity : Activity() {
     }
 
     private fun settings() {
-        var names =
-            arrayOf<String?>(
-                "Liquid Glass",
-                "Use as home",
-                "Choose another launcher",
-                "Wallpaper",
-                "Hidden apps",
-                "Dock size",
-                "Export settings",
-                "Import settings",
-                "Weather location"
-            )
-        if (!weatherLocation!!.needsPermission()) names = names.copyOf(names.size - 1)
-        Glass.Builder(this)
-            .setTitle("Butler Home")
-            .setItems(names) { d: DialogInterface?, n: Int ->
-                when (n) {
-                    0 -> appearance()
+        if (settingsDialog != null) return
+        val body = Style.col(this)
+        val inset = Style.dp(this, 24f)
+        body.setPadding(0, Style.dp(this, 4f), 0, Style.dp(this, 12f))
+        lateinit var dialog: AlertDialog
 
-                    1 -> requestHome()
-
-                    2 -> {
-                        try {
-                            startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
-                        } catch (e: ActivityNotFoundException) {
-                            Style.toast(this, "This setting isn't available")
-                        }
-                    }
-
-                    3 -> rotationSettings()
-
-                    4 -> hiddenAppsDialog()
-
-                    6 -> SettingsDocuments.open(this, export = true)
-
-                    7 -> SettingsDocuments.open(this, export = false)
-
-                    8 -> weatherLocation!!.requestFromSettings()
-
-                    5 -> chooseDockSize()
+        fun addItem(label: String, action: () -> Unit) {
+            val row = Style.text(this, label, 16, Style.INK).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                minHeight = Style.dp(this@HomeActivity, 48f)
+                setPadding(inset, 0, inset, 0)
+                background = Style.feedback()
+                setOnClickListener {
+                    dialog.dismiss()
+                    action()
                 }
             }
+            body.addView(row, LinearLayout.LayoutParams(-1, -2))
+        }
+
+        addItem("Liquid Glass", ::appearance)
+        addItem("Use as home", ::requestHome)
+        addItem("Choose another launcher") {
+            try {
+                startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+            } catch (e: ActivityNotFoundException) {
+                Style.toast(this, "This setting isn't available")
+            }
+        }
+        addItem("Wallpaper", ::rotationSettings)
+        addItem("Hidden apps", ::hiddenAppsDialog)
+        addItem("Dock size", ::chooseDockSize)
+
+        val toggle = android.widget.Switch(this).apply {
+            text = "Swipe down for notifications"
+            textSize = 16f
+            setTextColor(Style.ink(context, Style.INK))
+            Style.legible(this)
+            minHeight = Style.dp(this@HomeActivity, 48f)
+            setPadding(inset, 0, inset, 0)
+            background = Style.feedback()
+            isChecked = swipeDownEnabled()
+            setOnCheckedChangeListener { _, checked ->
+                if (updatingSwipeDownSwitch) return@setOnCheckedChangeListener
+                if (checked) {
+                    if (NotificationShadeService.isEnabled(this@HomeActivity)) {
+                        shadeServiceEnabled = true
+                        setSwipeDownNotifications(true)
+                    } else {
+                        updatingSwipeDownSwitch = true
+                        isChecked = false
+                        updatingSwipeDownSwitch = false
+                        showNotificationPermissionDialog()
+                    }
+                } else {
+                    pendingSwipeDownEnable = false
+                    setSwipeDownNotifications(false)
+                }
+            }
+        }
+        body.addView(toggle, LinearLayout.LayoutParams(-1, -2))
+
+        addItem("Export settings") { SettingsDocuments.open(this, export = true) }
+        addItem("Import settings") { SettingsDocuments.open(this, export = false) }
+        if (weatherLocation!!.needsPermission()) {
+            addItem("Weather location") { weatherLocation!!.requestFromSettings() }
+        }
+
+        val scroll = ScrollView(this).apply { addView(body) }
+        dialog = Glass.Builder(this)
+            .setTitle("Butler Home")
+            .setView(scroll)
+            .create()
+        settingsDialog = dialog
+        settingsSwipeDownSwitch = toggle
+        dialog.setOnDismissListener {
+            settingsDialog = null
+            settingsSwipeDownSwitch = null
+        }
+        dialog.show()
+    }
+
+    fun swipeDownNotificationsActive(): Boolean =
+        swipeDownNotifications && (NotificationShadeService.isRunning() || shadeServiceEnabled)
+
+    private fun swipeDownEnabled(): Boolean =
+        swipeDownNotifications && NotificationShadeService.isEnabled(this)
+
+    private fun setSwipeDownNotifications(enabled: Boolean) {
+        swipeDownNotifications = enabled
+        store.prefs.edit().putBoolean(SWIPE_DOWN_NOTIFICATIONS_PREF, enabled).apply()
+    }
+
+    private fun refreshNotificationShadeState() {
+        val enabled = NotificationShadeService.isEnabled(this)
+        shadeServiceEnabled = enabled
+        if (pendingSwipeDownEnable) {
+            pendingSwipeDownEnable = false
+            if (enabled) setSwipeDownNotifications(true)
+        }
+        val toggle = settingsSwipeDownSwitch ?: return
+        val live = swipeDownNotifications && enabled
+        if (toggle.isChecked != live) {
+            updatingSwipeDownSwitch = true
+            toggle.isChecked = live
+            updatingSwipeDownSwitch = false
+        }
+    }
+
+    private fun showNotificationPermissionDialog() {
+        Glass.Builder(this)
+            .setTitle("Allow Accessibility permission")
+            .setMessage(
+                "Swipe down to open notifications needs Android’s Accessibility permission so " +
+                    "Butler Home can pull down the notification shade.\n\n" +
+                    "Butler Home uses this permission only to open notifications when you swipe " +
+                    "down. It does not read your screen or inspect other apps."
+            )
+            .setPositiveButton("Open Accessibility settings") { _, _ ->
+                openAccessibilitySettings()
+            }
+            .setNegativeButton("Cancel") { _, _ -> pendingSwipeDownEnable = false }
+            .setOnCancelListener { pendingSwipeDownEnable = false }
             .show()
+    }
+
+    private fun openAccessibilitySettings() {
+        pendingSwipeDownEnable = true
+        try {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        } catch (e: ActivityNotFoundException) {
+            pendingSwipeDownEnable = false
+            Style.toast(this, "Accessibility settings aren't available")
+        }
     }
 
     private fun chooseDockSize() {
@@ -2380,42 +2478,23 @@ internal class HomeActivity : Activity() {
     }
 
     fun openNotifications() {
-        val request =
-            Intent(CompanionConfig.PACKAGE + ".OPEN_NOTIFICATIONS")
-                .setComponent(
-                    ComponentName(
-                        CompanionConfig.PACKAGE,
-                        CompanionConfig.PACKAGE + ".LauncherActionReceiver"
-                    )
+        when (NotificationShadeService.openNotifications(this)) {
+            NotificationShadeService.Result.OPENED -> Unit
+
+            NotificationShadeService.Result.LOCKED -> {
+                Style.toast(this, "Unlock the phone to open notifications")
+            }
+
+            NotificationShadeService.Result.UNAVAILABLE -> {
+                Style.toast(
+                    this,
+                    "Turn on Butler Home in Accessibility settings to open notifications"
                 )
-        request.addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
-        request.putExtra("requestedAtElapsedMs", SystemClock.elapsedRealtime())
-        try {
-            sendOrderedBroadcast(
-                request,
-                null,
-                object : BroadcastReceiver() {
-                    override fun onReceive(c: Context, i: Intent) {
-                        if (resultCode == RESULT_OK) return
-                        val reason = resultData
-                        var message = "Notifications couldn't open"
-                        if ("ACCESSIBILITY_UNAVAILABLE" == reason) {
-                            message = "The companion accessibility service is unavailable"
-                        } else if ("DEVICE_LOCKED" == reason) {
-                            message = "Unlock the phone to open notifications"
-                        } else if (reason == null) {
-                            message = "The companion notification service is unavailable"
-                        }
-                        Style.toast(this@HomeActivity, message)
-                    }
-                },
-                main,
-                RESULT_CANCELED,
-                null,
-                null
-            )
-        } catch (e: SecurityException) {
-            Style.toast(this, "The companion notification service is unavailable")
+            }
+
+            NotificationShadeService.Result.FAILED -> {
+                Style.toast(this, "Notifications couldn't open")
+            }
         }
     }
 
@@ -2498,6 +2577,7 @@ internal class HomeActivity : Activity() {
         val diagnosticBegan = returnDiagnostics!!.enter("resume")
         super.onResume()
         resumed = true
+        refreshNotificationShadeState()
         highRefresh!!.resume()
         ensureDockArtwork()
         drewSinceResume = false
@@ -2666,6 +2746,7 @@ internal class HomeActivity : Activity() {
     companion object {
         private const val HOME_IDLE_MS: Long = 1000
         private const val DOCK_SIZE_PREF = "dockSizePercent"
+        private const val SWIPE_DOWN_NOTIFICATIONS_PREF = "swipeDownNotifications"
         private val DOCK_SIZES = intArrayOf(100, 115, 130, 150, 175, 200)
         const val WALLPAPER_FADE_MS: Long = 1500
     }

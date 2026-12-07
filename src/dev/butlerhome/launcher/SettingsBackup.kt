@@ -67,6 +67,7 @@ internal object SettingsBackup {
             .put("installation", installation)
             .put("dock", jsonArray("dock"))
             .put("dockSizePercent", values["dockSizePercent"] ?: 130)
+            .put("swipeDownNotifications", values["swipeDownNotifications"] ?: false)
             .put("icons", jsonArray("icons"))
             .put("stacks", stacks)
             .put("hiddenApps", JSONArray(hidden))
@@ -145,6 +146,12 @@ internal object SettingsBackup {
                 "dock" to JSONArray(components("dock")).toString(),
                 "hidden" to components("hiddenApps").toSet(),
                 "dockSizePercent" to root.integer("dockSizePercent", 100..200),
+                "swipeDownNotifications" to
+                    if (root.has("swipeDownNotifications")) {
+                        root.flag("swipeDownNotifications")
+                    } else {
+                        false
+                    },
                 "asked" to root.flag("weatherLocationPromptShown")
             )
         require(values["dockSizePercent"] in setOf(100, 115, 130, 150, 175, 200)) {

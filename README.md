@@ -34,7 +34,7 @@ Hold an app in the drawer to drag it. Release your finger over **Cancel** to ret
 
 The dock starts empty. Hold an app in the drawer to place it on Home or in the dock. Drop one app onto another to make a folder. Hold an empty spot on either Home or the widget page to enter edit mode. Tap **Edit** for **Add Widget**, **Customize**, or **Launcher Settings**, and tap **Done** to finish. Adding a widget places it on the page you’re editing. In edit mode, drag a widget’s bottom-right corner to resize it.
 
-Open **Edit → Launcher Settings → Wallpaper → Choose photo** to use a single image. To cycle through a folder instead, turn on **Rotate every 30 minutes**. Turn it off to keep the current image or choose another photo. Use **Export settings** and **Import settings** in the same menu to transfer a layout. After a fresh install, tap restored widgets to reconnect them and grant access to the wallpaper folder again if prompted.
+Open **Edit → Launcher Settings → Wallpaper → Choose photo** to use a single image. To cycle through a folder instead, turn on **Rotate every 30 minutes**. Turn it off to keep the current image or choose another photo. Turn on **Swipe down for notifications** in **Launcher Settings** (off by default) to pull down the notification shade from the home screen; enabling it explains and links to Android’s Accessibility permission, which Butler Home uses only to open notifications. Use **Export settings** and **Import settings** in the same menu to transfer a layout. After a fresh install, tap restored widgets to reconnect them and grant access to the wallpaper folder again if prompted.
 
 ## Development and credits
 

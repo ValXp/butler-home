@@ -13,6 +13,7 @@ fun main() {
     val layout = disk.values("layout")
     layout["dock"] = """["example.app/.Second","example.app/.First"]"""
     layout["dockSizePercent"] = 175
+    layout["swipeDownNotifications"] = true
     layout["icons"] =
         """[{"key":"pin","page":1,"x":2,"y":4,"w":1,"h":1,"component":"example.app/.Third"}]"""
     layout["stacks"] =
@@ -48,6 +49,7 @@ fun main() {
     val original = export()
     check(JSONObject(original).getJSONObject("glass").length() == 1)
     val legacy = JSONObject(original).put("version", 1)
+    legacy.remove("swipeDownNotifications")
     val legacyGlass = JSONObject().put("frost", 12).put("curvature", 78)
     legacy.put("glass", legacyGlass)
     fun importedTint() =
@@ -72,6 +74,7 @@ fun main() {
     val v2 = SettingsBackup.decode(legacy.toString(), settings.installId(), ids)
     check(
         v2[GlassAppearance.KEY] == 86 &&
+            v2["swipeDownNotifications"] == false &&
             JSONArray(v2["folders"] as String).getJSONObject(0).getString("name") == "Travel"
     )
     check(GlassAppearance.saved(emptyMap<String, Any>()) == GlassAppearance.DEFAULT_LEVEL)
@@ -154,6 +157,10 @@ fun main() {
             original.replace("\"w\": 3", "\"w\": 9"),
             original.replace("\"id\": 42", "\"id\": 41"),
             original.replace("\"tintLevel\": 74", "\"tintLevel\": 101"),
+            original.replace(
+                "\"swipeDownNotifications\": true",
+                "\"swipeDownNotifications\": \"yes\""
+            ),
             original + "junk",
             "{}"
         )
@@ -196,7 +203,9 @@ fun main() {
     )
     restore(SettingsBackup.encode(emptyMap<String, Any>(), "fresh") { null })
     check(
-        settings.snapshot()["dock"] == "[]" && settings.snapshot()["hidden"] == emptySet<String>()
+        settings.snapshot()["dock"] == "[]" &&
+            settings.snapshot()["hidden"] == emptySet<String>() &&
+            settings.snapshot()["swipeDownNotifications"] == false
     )
     println(
         "Passed full settings round trip, replacement, invalid backups, failed write, and " +

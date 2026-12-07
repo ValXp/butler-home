@@ -1,0 +1,3 @@
+<resources>
+  <string name="notification_shade_service_description">Lets you swipe down on the home screen to open the notification shade. Butler Home does not read your screen or inspect other apps.</string>
+</resources>

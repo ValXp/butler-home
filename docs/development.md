@@ -52,7 +52,7 @@ Updates must keep the original application ID and signing key; a differently sig
 
 ## Optional companion integration
 
-The default build is completely standalone. A compatible companion app can open the notification shade on a downward swipe, refresh its visible energy widget, receive approximate location for its weather widget (with Android permission), and receive widget page-entry signals.
+The default build is completely standalone. A compatible companion app can refresh its visible energy widget, receive approximate location for its weather widget (with Android permission), and receive widget page-entry signals.
 
 For a custom deployment, create `local/profile.json` (kept out of Git) and build with `python3 build.py --profile local/profile.json`:
 
