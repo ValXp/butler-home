@@ -2040,6 +2040,7 @@ internal class HomeActivity : Activity() {
                         updatingSwipeDownSwitch = true
                         isChecked = false
                         updatingSwipeDownSwitch = false
+                        dialog.dismiss()
                         showNotificationPermissionDialog()
                     }
                 } else {
@@ -2086,7 +2087,10 @@ internal class HomeActivity : Activity() {
         shadeServiceEnabled = enabled
         if (pendingSwipeDownEnable) {
             pendingSwipeDownEnable = false
-            if (enabled) setSwipeDownNotifications(true)
+            if (enabled) {
+                setSwipeDownNotifications(true)
+                Style.toast(this, "Swipe down for notifications is on")
+            }
         }
         val toggle = settingsSwipeDownSwitch ?: return
         val live = swipeDownNotifications && enabled
@@ -2098,20 +2102,58 @@ internal class HomeActivity : Activity() {
     }
 
     private fun showNotificationPermissionDialog() {
-        Glass.Builder(this)
-            .setTitle("Allow Accessibility permission")
-            .setMessage(
+        val body = Style.col(this)
+        val side = Style.dp(this, 24f)
+        body.setPadding(side, Style.dp(this, 22f), side, Style.dp(this, 14f))
+        body.addView(Style.title(this, "Allow Accessibility permission", 18))
+        Style.gap(body, 12)
+        body.addView(
+            Style.text(
+                this,
                 "Swipe down to open notifications needs Android’s Accessibility permission so " +
                     "Butler Home can pull down the notification shade.\n\n" +
                     "Butler Home uses this permission only to open notifications when you swipe " +
-                    "down. It does not read your screen or inspect other apps."
-            )
-            .setPositiveButton("Open Accessibility settings") { _, _ ->
+                    "down. It does not read your screen or inspect other apps.",
+                15,
+                Style.INK
+            ).apply {
+                setLineSpacing(Style.dp(this@HomeActivity, 2f).toFloat(), 1f)
+            }
+        )
+        Style.gap(body, 20)
+        lateinit var dialog: AlertDialog
+        val actions = Style.row(this)
+        val buttonPad = Style.dp(this, 12f)
+        val cancel = Style.text(this, "Cancel", 16, Style.INK).apply {
+            gravity = Gravity.CENTER
+            minHeight = Style.dp(this@HomeActivity, 48f)
+            setPadding(buttonPad, 0, buttonPad, 0)
+            background = Style.feedback()
+            setOnClickListener {
+                pendingSwipeDownEnable = false
+                dialog.dismiss()
+            }
+        }
+        val open = Style.title(this, "Open Settings", 16).apply {
+            setTextColor(Style.accent(this@HomeActivity))
+            gravity = Gravity.CENTER
+            minHeight = Style.dp(this@HomeActivity, 48f)
+            setPadding(buttonPad, 0, buttonPad, 0)
+            background = Style.feedback()
+            setOnClickListener {
+                dialog.dismiss()
                 openAccessibilitySettings()
             }
-            .setNegativeButton("Cancel") { _, _ -> pendingSwipeDownEnable = false }
+        }
+        actions.addView(cancel, LinearLayout.LayoutParams(0, -2, 1f))
+        actions.addView(View(this), LinearLayout.LayoutParams(Style.dp(this, 16f), 1))
+        actions.addView(open, LinearLayout.LayoutParams(0, -2, 1f))
+        body.addView(actions, LinearLayout.LayoutParams(-1, -2))
+        dialog = Glass.Builder(this)
+            .setView(body)
             .setOnCancelListener { pendingSwipeDownEnable = false }
-            .show()
+            .create()
+        dialog.show()
     }
 
     private fun openAccessibilitySettings() {

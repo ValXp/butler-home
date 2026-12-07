@@ -161,6 +161,8 @@ internal class Glass(private val context: Context) {
         stylePanel(content, 28)
         window.setDimAmount(.18f)
         if (!ValueAnimator.areAnimatorsEnabled()) window.setWindowAnimations(0)
+        val buttonPad = Style.dp(context, 16f)
+        val buttonGap = Style.dp(context, 8f)
         for (id in listOf(
             AlertDialog.BUTTON_POSITIVE,
             AlertDialog.BUTTON_NEGATIVE,
@@ -170,6 +172,12 @@ internal class Glass(private val context: Context) {
                 backgroundTintList = null
                 background = Style.feedback()
                 setTextColor(Style.ink(context, Style.INK))
+                setPadding(buttonPad, paddingTop, buttonPad, paddingBottom)
+                (layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.let { params ->
+                    params.marginStart = buttonGap
+                    params.marginEnd = buttonGap
+                    layoutParams = params
+                }
                 Style.legible(this)
             }
         }
