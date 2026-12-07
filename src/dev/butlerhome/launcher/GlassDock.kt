@@ -91,7 +91,7 @@ internal class GlassDock(
         if (pending) content.alpha = if (ValueAnimator.areAnimatorsEnabled()) RETURN_ALPHA else 1f
         content.visibility = if (visible) View.VISIBLE else View.INVISIBLE
         if (height != lastHeight) {
-            corner = Math.round(height * .38f)
+            corner = Math.round(height * .37f)
             content.background = activity.glass.surface(corner)
             content.invalidateOutline()
         }
@@ -104,7 +104,7 @@ internal class GlassDock(
                     Style.dp(activity, height.toFloat()),
                     Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
                 )
-            at.bottomMargin = Style.dp(activity, 8f)
+            at.bottomMargin = Style.dp(activity, 1f)
             content.layoutParams = at
         }
         // Translation can otherwise reuse a recorded shader with its previous screen origin.
@@ -135,7 +135,7 @@ internal class GlassDock(
     companion object {
         private const val RETURN_ALPHA = .65f
         const val MIN_TAP_TARGET_DP: Int = 48
-        const val SIDE_MARGIN_DP: Int = 16
+        const val SIDE_MARGIN_DP: Int = 14
         const val DEFAULT_SIZE_PERCENT: Int = 130
 
         @JvmStatic
@@ -143,7 +143,7 @@ internal class GlassDock(
             val width = c.resources.configuration.screenWidthDp - 2 * SIDE_MARGIN_DP
             val compact =
                 Math.round(
-                    max(60.0, min(78.0, (width * .202f).toDouble()))
+                    max(60.0, min(110.0, (width * .228f).toDouble()))
                         .toFloat()
                 )
             return Math.round(compact * percent / 100f)
