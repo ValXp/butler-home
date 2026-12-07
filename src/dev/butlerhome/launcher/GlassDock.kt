@@ -91,7 +91,7 @@ internal class GlassDock(
         if (pending) content.alpha = if (ValueAnimator.areAnimatorsEnabled()) RETURN_ALPHA else 1f
         content.visibility = if (visible) View.VISIBLE else View.INVISIBLE
         if (height != lastHeight) {
-            corner = Math.round(height * .37f)
+            corner = Math.round(height * .32f)
             content.background = activity.glass.surface(corner)
             content.invalidateOutline()
         }
