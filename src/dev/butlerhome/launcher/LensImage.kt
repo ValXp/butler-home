@@ -31,7 +31,7 @@ private constructor(
             val luma = (lumaSum / (pixels.size.coerceAtLeast(1) * 255.0)).toFloat().coerceIn(0f, 1f)
 
             val scaleToScreen = density * width / screenWidth.coerceAtLeast(1)
-            val softRadius = (11f * scaleToScreen).roundToInt().coerceAtLeast(1)
+            val softRadius = (2.0f * scaleToScreen).roundToInt().coerceAtLeast(1)
             BoxBlur.blur(pixels, width, height, softRadius)
             val softBlurred = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
 
