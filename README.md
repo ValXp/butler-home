@@ -20,9 +20,9 @@ Swipe right to the widget page. Hold an empty spot to edit, then use **Edit → 
 
 ## Tune Liquid Glass
 
-Hold an empty spot on Home and open **Settings → Liquid Glass**. One slider changes the dock, drawer, search field, folders, menus and edit controls together. Android’s Light and Dark modes switch the glass between a pale tint and charcoal, even while a menu is open. Both have a lightly frosted center and soft highlights toward the upper left and lower right. Follow the slider from the default through clear and fully tinted, then back again. The close-up underneath shows the same dock on Home at sampled settings along the way. On Android 13 and up, choosing a wallpaper also lets the glass refract the image behind it.
+Hold an empty spot on Home and open **Settings → Liquid Glass**. One slider changes the dock, drawer, search field, folders, menus and edit controls together. Android’s Light and Dark modes switch the glass between a pale tint and charcoal, even while a menu is open. Clear bends sharp wallpaper along the rim, Halfway adds a light blur, and Tinted spreads the wallpaper colors across the glass. Follow the slider from the default through clear and fully tinted, then back again. The close-up underneath shows the same dock on Home at sampled settings along the way. On Android 13 and up, choosing a wallpaper also lets the glass refract the image behind it.
 
-![Close-up of the Clear–Tinted slider and the matching dock. The wallpaper shows through the clear dock, then darkens behind the icons as tint increases.](docs/images/liquid-glass-dock.gif)
+![Close-up of the Clear–Tinted slider and the matching dock. The wallpaper shows through the clear dock, then softens behind the icons as tint increases.](docs/images/liquid-glass-dock.gif)
 
 ## Make it your home screen
 

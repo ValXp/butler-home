@@ -1857,9 +1857,9 @@ internal class HomeActivity : Activity() {
     fun renderDock() {
         if (!::dock.isInitialized) return
         dock.removeAllViews()
-        val dockPaddingDp = 8f * dockSizePercent / 100f
+        val dockPaddingDp = 11f * dockSizePercent / 100f
         val availableWidthDp =
-            max(0f, resources.configuration.screenWidthDp - 2f * GlassDock.SIDE_MARGIN_DP)
+            max(0f, resources.configuration.screenWidthDp - 2f * GlassDock.sideMarginDp(this))
         val fourSlotWidthDp = max(
             GlassDock.MIN_TAP_TARGET_DP * dockSizePercent / 100f,
             (availableWidthDp - 2f * dockPaddingDp) / 4f
@@ -1868,9 +1868,12 @@ internal class HomeActivity : Activity() {
         dockSlotWidth = preferredDockSlotWidth
         dockHeight = GlassDock.height(this, dockSizePercent)
         val compactIcon =
-            max(36.0, min(46.0, (resources.configuration.screenWidthDp * .108f).toDouble()))
+            max(40.0, min(58.0, (resources.configuration.screenWidthDp * .128f).toDouble()))
                 .toFloat()
-        dockIconSize = Style.dp(this, compactIcon * dockSizePercent / 100f)
+        dockIconSize = minOf(
+            Style.dp(this, compactIcon * dockSizePercent / 100f),
+            Style.dp(this, (dockHeight * 0.58f))
+        )
         val padding = Style.dp(this, dockPaddingDp)
         dock.setPadding(padding, 0, padding, 0)
         for (key in dockPreview ?: store.dock) {
@@ -1938,7 +1941,7 @@ internal class HomeActivity : Activity() {
         val available =
             max(
                 0.0,
-                (pages.width - Style.dp(this, (2 * GlassDock.SIDE_MARGIN_DP).toFloat()))
+                (pages.width - Style.dp(this, (2 * GlassDock.sideMarginDp(this)).toFloat()))
                     .toDouble()
             )
                 .toInt()
@@ -1970,7 +1973,9 @@ internal class HomeActivity : Activity() {
                     child.layoutParams = params
                 }
             }
-            width = min(available.toDouble(), (count * slot + padding).toDouble()).toInt()
+            width = minOf(available, count * slot + padding)
+            // Keep the remainder from integer slot division at the edge of a full dock.
+            if (available - width < count) width = available
         }
         glassDock!!.position(started && dockHasContent && width > 0, width, dockHeight)
     }
