@@ -3,14 +3,11 @@ package dev.butlerhome.launcher
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.ColorFilter
-import android.graphics.ComposeShader
 import android.graphics.LinearGradient
-import android.graphics.Matrix
 import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
-import android.graphics.PorterDuff
 import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
@@ -70,68 +67,49 @@ internal class LiquidGlass(context: Context, radius: Int) : Drawable() {
     private fun rebuild() {
         if (bounds.isEmpty) return
         lens.set(bounds)
-        lens.inset(density * .75f, density * .75f)
+        lens.inset(density * .5f, density * .5f)
         clip.reset()
         clip.addRoundRect(lens, corner, corner, Path.Direction.CW)
-        val alpha = (30 + 100 * tuning.fraction(GlassControl.FROST)).roundToInt()
         val tint = android.graphics.Color.rgb(
             (255 * tuning.fraction(GlassControl.RED)).roundToInt(),
             (255 * tuning.fraction(GlassControl.GREEN)).roundToInt(),
             (255 * tuning.fraction(GlassControl.BLUE)).roundToInt()
         )
         val surfaceScale = tuning.fraction(GlassControl.OPACITY)
-        fun tinted(a: Int): Int {
-            val strength = tuning.fraction(GlassControl.TINT) * 2
-            val adjusted = if (strength <= 1) a * strength else a + (255 - a) * (strength - 1)
-            return ((adjusted * surfaceScale).roundToInt().coerceIn(0, 255) shl 24) or
-                (tint and 0xffffff)
-        }
+        val baseAlpha = (255 * tuning.fraction(GlassControl.TINT) * surfaceScale)
+            .roundToInt().coerceIn(28, 220)
+        fun tinted(delta: Int): Int =
+            ((baseAlpha + delta).coerceIn(0, 255) shl 24) or (tint and 0xffffff)
         body =
             LinearGradient(
                 0f,
                 lens.top,
                 0f,
                 lens.bottom,
-                intArrayOf(tinted(alpha + 4), tinted(alpha), tinted(alpha + 8)),
+                intArrayOf(tinted(12), tinted(0), tinted(6)),
                 floatArrayOf(0f, .55f, 1f),
                 Shader.TileMode.CLAMP
             )
         sheen =
             RadialGradient(
-                lens.left + lens.width() * .12f,
-                lens.top - lens.height() * .5f,
-                maxOf(density, lens.width() * .8f),
-                intArrayOf(0x22ffffff, 0x00ffffff),
+                lens.left + lens.width() * .16f,
+                lens.top - lens.height() * .45f,
+                maxOf(density, lens.width() * .85f),
+                intArrayOf(0x28ffffff, 0x00ffffff),
                 null,
                 Shader.TileMode.CLAMP
             )
-        val fade = (corner / lens.height()).coerceIn(0f, .5f) * .45f
-        val horizontalEdges =
+        // Continuous 360-degree diagonal specular rim matching the AGSL shader.
+        rim =
             LinearGradient(
                 lens.left,
                 lens.top,
-                lens.left,
+                lens.right,
                 lens.bottom,
-                intArrayOf(0xdcffffff.toInt(), 0x00ffffff, 0x00ffffff, 0xafffffff.toInt()),
-                floatArrayOf(0f, fade, 1f - fade, 1f),
+                intArrayOf(0xd8ffffff.toInt(), 0x42ffffff, 0x38ffffff, 0xa8ffffff.toInt()),
+                floatArrayOf(0f, .35f, .68f, 1f),
                 Shader.TileMode.CLAMP
             )
-        // Keep a short, quiet catch toward the upper left and lower right.
-        val direction = LinearGradient(
-            lens.left - lens.width() * .30f,
-            lens.top,
-            lens.left + lens.width() * .74f,
-            lens.top,
-            intArrayOf(0x5cffffff, 0x9effffff.toInt(), 0x5cffffff),
-            floatArrayOf(0f, .5f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        direction.setLocalMatrix(
-            Matrix().apply {
-                setSkew(.56f * lens.width() / lens.height(), 0f, lens.left, lens.top)
-            }
-        )
-        rim = ComposeShader(horizontalEdges, direction, PorterDuff.Mode.DST_IN)
     }
 
     override fun draw(canvas: Canvas) {
@@ -152,7 +130,7 @@ internal class LiquidGlass(context: Context, radius: Int) : Drawable() {
         canvas.drawRect(lens, paint)
         canvas.restore()
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = density * tuning[GlassControl.RIM] * .84f
+        paint.strokeWidth = density * maxOf(1.15f, tuning[GlassControl.RIM] * 1.15f)
         paint.shader = rim
         canvas.drawRoundRect(lens, corner, corner, paint)
         paint.shader = null

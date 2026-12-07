@@ -71,23 +71,24 @@ internal object GlassAppearance {
         fun blend(clear: Int, tinted: Int) = (clear + (tinted - clear) * fraction).roundToInt()
         return GlassTuning { control ->
             when (control) {
-                GlassControl.FROST -> blend(20, 82)
-                GlassControl.CURVATURE -> blend(91, 60)
-                GlassControl.DEPTH -> blend(25, 18)
-                GlassControl.ZOOM -> blend(105, 102)
-                GlassControl.SHINE -> blend(92, 77)
-                GlassControl.AMBIENT -> 19
-                GlassControl.FILL -> 74
-                GlassControl.RIM -> 2
-                GlassControl.GLOW -> 43
-                GlassControl.GLOW_WIDTH -> 5
-                GlassControl.TINT -> if (dark) blend(20, 76) else blend(70, 90)
-                GlassControl.RED -> if (dark) 12 else 94
-                GlassControl.GREEN -> if (dark) 13 else 95
-                GlassControl.BLUE -> if (dark) 16 else 97
-                GlassControl.BRIGHTNESS -> if (dark) blend(100, 82) else 100
-                GlassControl.SATURATION -> blend(105, 90)
-                GlassControl.OPACITY -> blend(95, 100)
+                GlassControl.FROST -> blend(18, 82)
+                GlassControl.CURVATURE -> blend(88, 52)
+                GlassControl.DEPTH -> blend(24, 16)
+                GlassControl.DISPERSION -> blend(26, 10)
+                GlassControl.ZOOM -> blend(104, 101)
+                GlassControl.SHINE -> blend(92, 74)
+                GlassControl.AMBIENT -> if (dark) 26 else 44
+                GlassControl.FILL -> 72
+                GlassControl.RIM -> 1
+                GlassControl.GLOW -> 48
+                GlassControl.GLOW_WIDTH -> 7
+                GlassControl.TINT -> if (dark) blend(16, 62) else blend(18, 66)
+                GlassControl.RED -> if (dark) 8 else 100
+                GlassControl.GREEN -> if (dark) 9 else 100
+                GlassControl.BLUE -> if (dark) 12 else 100
+                GlassControl.BRIGHTNESS -> if (dark) blend(88, 64) else blend(106, 102)
+                GlassControl.SATURATION -> blend(126, 114)
+                GlassControl.OPACITY -> blend(96, 100)
                 else -> control.initial
             }
         }
@@ -118,6 +119,7 @@ internal class SampledLens {
             !canvas.isHardwareAccelerated ||
             image == null ||
             image.sharp.isRecycled ||
+            image.soft.isRecycled ||
             image.frosted.isRecycled
         ) {
             return false
@@ -131,6 +133,7 @@ internal class SampledLens {
                 }
         if (source !== image) {
             lens.setInputShader("scene", filtered(image.sharp))
+            lens.setInputShader("softScene", filtered(image.soft))
             lens.setInputShader("frostedScene", filtered(image.frosted))
             source = image
         }
@@ -139,6 +142,7 @@ internal class SampledLens {
         val height = screenH.coerceAtLeast(1).toFloat()
         val radius = minOf(corner, bounds.width() / 2, bounds.height() / 2)
         lens.setFloatUniform("imageScale", image.sharp.width / width, image.sharp.height / height)
+        lens.setFloatUniform("softScale", image.soft.width / width, image.soft.height / height)
         lens.setFloatUniform(
             "frostScale",
             image.frosted.width / width,
@@ -199,9 +203,11 @@ internal class SampledLens {
         const val PROGRAM =
             """
             uniform shader scene;
+            uniform shader softScene;
             uniform shader frostedScene;
             uniform float2 origin;
             uniform float2 imageScale;
+            uniform float2 softScale;
             uniform float2 frostScale;
             uniform float4 box;
             uniform float radius;
@@ -215,11 +221,17 @@ internal class SampledLens {
             uniform float4 light;
             uniform float2 widths;
 
-            half3 wallpaper(float2 point) {
-                if (frost <= 0.0) return scene.eval(point * imageScale).rgb;
-                if (frost >= 1.0) return frostedScene.eval(point * frostScale).rgb;
-                return mix(scene.eval(point * imageScale).rgb,
-                           frostedScene.eval(point * frostScale).rgb, half(frost));
+            half3 wallpaper(float2 point, float amount) {
+                if (amount <= 0.0) return scene.eval(point * imageScale).rgb;
+                if (amount >= 1.0) return frostedScene.eval(point * frostScale).rgb;
+                if (amount <= 0.35) {
+                    return mix(scene.eval(point * imageScale).rgb,
+                               softScene.eval(point * softScale).rgb,
+                               half(amount / 0.35));
+                }
+                return mix(softScene.eval(point * softScale).rgb,
+                           frostedScene.eval(point * frostScale).rgb,
+                           half((amount - 0.35) / 0.65));
             }
 
             half4 main(float2 point) {
@@ -236,47 +248,69 @@ internal class SampledLens {
                 float x = clamp(-edge / max(depth, 0.001), 0.0, 1.0);
                 // The ideal bevel has an infinite slope at the rim. Extend its tangent
                 // over the outer tenth so all seven rays still move forward at full bend.
-                float slope = curvature * 0.78 * (1.0 + optics.y) * optics.z;
+                float slope = curvature * 0.85 * (1.0 + optics.y) * optics.z;
                 float tangent = max(0.1, 1.0 - inversesqrt(1.0 + 1.01 * slope * slope));
                 float t = max(x, tangent);
                 float arc = sqrt((2.0 - t) * t);
                 float bevel = 1.0 - arc + (t - x) * (1.0 - t) / arc;
-                float pull = curvature * depth * 0.78 * bevel;
+                float pull = curvature * depth * 0.85 * bevel;
                 float2 base = point + origin + local * (1.0 / optics.z - 1.0) - outward * pull;
                 float2 spread = outward * pull * optics.y;
-                half3 color = wallpaper(base);
+                float localFrost = mix(frost * 0.65, frost, x);
+                half3 color = wallpaper(base, localFrost);
                 if (dot(spread, spread) >= 0.04) {
-                    half3 a = wallpaper(base + spread);
-                    half3 b = wallpaper(base + spread * (2.0 / 3.0));
-                    half3 c = wallpaper(base + spread / 3.0);
-                    half3 e = wallpaper(base - spread / 3.0);
-                    half3 f = wallpaper(base - spread * (2.0 / 3.0));
-                    half3 g = wallpaper(base - spread);
+                    half3 a = wallpaper(base + spread, localFrost);
+                    half3 b = wallpaper(base + spread * (2.0 / 3.0), localFrost);
+                    half3 c = wallpaper(base + spread / 3.0, localFrost);
+                    half3 e = wallpaper(base - spread / 3.0, localFrost);
+                    half3 f = wallpaper(base - spread * (2.0 / 3.0), localFrost);
+                    half3 g = wallpaper(base - spread, localFrost);
                     color = half3((3.0*a.r + 2.0*b.r + c.r) / 6.0,
                                   (b.g + 2.0*c.g + 3.0*color.g + 2.0*e.g + f.g) / 9.0,
                                   (e.b + 2.0*f.b + 3.0*g.b) / 6.0);
                 }
 
-                color = min(color * half(optics.w), half3(1.0));
+                float bgLuma = dot(float3(color), float3(0.2126, 0.7152, 0.0722));
+                color = clamp(color * half(optics.w), 0.0, 1.0);
                 half grey = dot(color, half3(0.2126, 0.7152, 0.0722));
                 color = clamp(mix(half3(grey), color, half(saturation)), 0.0, 1.0);
-                float baseTint = 0.035 + frost * 0.19;
-                float tintAlpha = tint.w <= 0.5 ? baseTint * (2.0 * tint.w)
-                    : mix(baseTint, 1.0, 2.0 * tint.w - 1.0);
+
+                float tintLuma = dot(tint.rgb, float3(0.2126, 0.7152, 0.0722));
+                float isDark = tintLuma < 0.5 ? 1.0 : 0.0;
+                float adaptLift = isDark > 0.5
+                    ? smoothstep(0.55, 0.92, bgLuma) * mix(0.24, 0.12, frost)
+                    : (1.0 - smoothstep(0.05, 0.48, bgLuma)) * mix(0.36, 0.18, frost);
+                float tintAlpha = clamp(tint.w + adaptLift, 0.0, 0.84);
                 color = mix(color, half3(tint.rgb), half(tintAlpha));
-                float line = widths.x > 0.0
-                    ? clamp(1.0 + edge / max(widths.x, 0.001), 0.0, 1.0) : 0.0;
-                float glow = widths.y > 0.0
-                    ? clamp(1.0 + edge / max(widths.y, 0.001), 0.0, 1.0) : 0.0;
+
+                // Subtle internal glass illumination sheen from top to bottom.
+                float yNorm = local.y / max(halfSize.y, 1.0);
+                float bodySheen = smoothstep(0.75, -0.95, yNorm) * (isDark > 0.5 ? 0.045 : 0.11);
+                color = mix(color, half3(1.0), half(bodySheen));
+
+                // Continuous 360-degree Fresnel specular rim with opposing diagonal glints.
+                float rimW = max(widths.x * 1.15, 1.1 * density);
+                float rimMask = smoothstep(-rimW, -0.1 * density, edge);
+                float glowMask = widths.y > 0.0
+                    ? pow(clamp(1.0 + edge / max(widths.y, 0.001), 0.0, 1.0), 2.0) : 0.0;
                 float facing = dot(outward, lightDirection);
-                float vertical = outward.y * outward.y;
-                float shine = light.x * vertical * vertical
-                              * mix(light.y, 1.0, max(facing, -light.z * facing))
-                              * max(line * line, light.w * glow * glow);
-                float along = local.x / max(halfSize.x, 1.0);
-                float catchLight = 1.0 - smoothstep(0.0, 1.05, abs(along - outward.y * 0.56));
-                shine *= 0.34 + 0.28 * catchLight;
-                return half4(mix(color, half3(1.0), half(shine)), 1.0);
+                float primary = pow(max(facing, 0.0), 1.5);
+                float secondary = pow(max(-facing, 0.0), 1.7) * light.z;
+                float rimEnergy = clamp(light.y + primary * 0.80 + secondary * 0.55, 0.0, 1.0);
+                float glowEnergy = (primary * 0.78 + secondary * 0.48 + light.y * 0.28) * light.w;
+                float rimStrength = isDark > 0.5 ? 0.58 : 0.94;
+                float glowStrength = isDark > 0.5 ? 0.26 : 0.44;
+                float spec = light.x * (rimMask * rimEnergy * rimStrength
+                                        + glowMask * glowEnergy * glowStrength);
+                color = mix(color, half3(1.0), half(clamp(spec, 0.0, 0.96)));
+
+                // Subtle outer edge definition in Light Mode against very bright wallpapers.
+                if (isDark < 0.5) {
+                    float outerStroke = smoothstep(-0.85 * density, 0.0, edge);
+                    float brightEdge = smoothstep(0.62, 0.95, bgLuma) * 0.10 * outerStroke;
+                    color = mix(color, half3(0.08, 0.10, 0.14), half(brightEdge));
+                }
+                return half4(color, 1.0);
             }
         """
     }

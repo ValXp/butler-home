@@ -135,7 +135,7 @@ internal class Glass(private val context: Context) {
         dialogs.add(WeakReference(content))
         content.background = surface(28)
         content.clipToOutline = true
-        window.setDimAmount(.24f)
+        window.setDimAmount(.18f)
         if (!ValueAnimator.areAnimatorsEnabled()) window.setWindowAnimations(0)
         for (id in listOf(
             AlertDialog.BUTTON_POSITIVE,

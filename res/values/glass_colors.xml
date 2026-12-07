@@ -1,6 +1,6 @@
 <resources>
-  <color name="glass_ink">#15171b</color>
+  <color name="glass_ink">#111318</color>
   <color name="glass_muted">#33363c</color>
-  <color name="glass_shadow">#ffffff</color>
-  <color name="glass_accent">#275c88</color>
+  <color name="glass_shadow">#55ffffff</color>
+  <color name="glass_accent">#007aff</color>
 </resources>

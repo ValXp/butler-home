@@ -12,9 +12,9 @@ import android.widget.TextView
 import android.widget.Toast
 
 internal object Style {
-    const val INK = 0xfff6f6f8.toInt()
-    const val MUTED = 0xffc6c6cd.toInt()
-    const val ACCENT = 0xffbdd9ff.toInt()
+    const val INK = 0xfff8f8fa.toInt()
+    const val MUTED = 0xffc8cbd2.toInt()
+    const val ACCENT = 0xff64b5ff.toInt()
 
     @JvmStatic
     fun dp(context: Context, value: Float) =
@@ -24,7 +24,7 @@ internal object Style {
         Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 
     fun ink(context: Context, color: Int): Int = when (color) {
-        INK, 0xff15171b.toInt() -> context.getColor(R.color.glass_ink)
+        INK, 0xff111318.toInt() -> context.getColor(R.color.glass_ink)
         MUTED, 0xff33363c.toInt() -> context.getColor(R.color.glass_muted)
         else -> color
     }

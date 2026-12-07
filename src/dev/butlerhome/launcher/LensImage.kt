@@ -3,10 +3,11 @@ package dev.butlerhome.launcher
 import android.graphics.Bitmap
 import kotlin.math.roundToInt
 
-/** The caller owns the sharp bitmap. Only the downscaled copy is used to prepare the blur. */
+/** The caller owns the sharp bitmap. Only the downscaled copy is used to prepare the blurs. */
 internal class LensImage
 private constructor(
     @JvmField val sharp: Bitmap,
+    @JvmField val soft: Bitmap,
     @JvmField val frosted: Bitmap
 ) {
     companion object {
@@ -19,11 +20,17 @@ private constructor(
             val pixels = IntArray(width * height)
             scaled.getPixels(pixels, 0, width, 0, 0, width, height)
 
-            val radius = (12 * density * width / screenWidth.coerceAtLeast(1)).roundToInt()
-            BoxBlur.blur(pixels, width, height, radius.coerceAtLeast(1))
-            val blurred = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
+            val scaleToScreen = density * width / screenWidth.coerceAtLeast(1)
+            val softRadius = (6 * scaleToScreen).roundToInt().coerceAtLeast(1)
+            BoxBlur.blur(pixels, width, height, softRadius)
+            val softBlurred = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
+
+            val deepRadius = (18 * scaleToScreen).roundToInt().coerceAtLeast(1)
+            BoxBlur.blur(pixels, width, height, deepRadius)
+            val deepBlurred = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
+
             if (scaled !== original) scaled.recycle()
-            return LensImage(original, blurred)
+            return LensImage(original, softBlurred, deepBlurred)
         }
     }
 }
