@@ -325,7 +325,6 @@ internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGrou
 
     override fun dispatchDraw(c: Canvas) {
         super.dispatchDraw(c)
-        if (!activity.editing) return
         val drag = dragging ?: return
         if (hoverX < 0) return
         val source = drag.placement

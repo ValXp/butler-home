@@ -273,7 +273,9 @@ internal class SampledLens {
                 float glow = widths.y > 0.0
                     ? clamp(1.0 + edge / max(widths.y, 0.001), 0.0, 1.0) : 0.0;
                 float facing = dot(outward, lightDirection);
-                float shine = light.x * mix(light.y, 1.0, max(facing, -light.z * facing))
+                float vertical = outward.y * outward.y;
+                float shine = light.x * vertical * vertical
+                              * mix(light.y, 1.0, max(facing, -light.z * facing))
                               * max(line * line, light.w * glow * glow);
                 return half4(mix(color, half3(1.0), half(shine)), 1.0);
             }

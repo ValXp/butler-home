@@ -20,19 +20,21 @@ Swipe right to the widget page. Hold an empty spot to edit, then use **+ Widget*
 
 ## Tune the Liquid Glass dock
 
-Hold an empty spot on Home and open **⋯ → Liquid Glass**. The default has a lightly frosted center and a bright beveled edge. Follow the slider from the default through clear and fully tinted, then back again. The close-up underneath shows the same dock on Home at sampled settings along the way. On Android 13 and up, choosing a wallpaper folder also lets the dock refract the image behind it.
+Hold an empty spot on Home and open **Settings → Liquid Glass**. The default has a lightly frosted center and highlights along the top and bottom edges. Follow the slider from the default through clear and fully tinted, then back again. The close-up underneath shows the same dock on Home at sampled settings along the way. On Android 13 and up, choosing a wallpaper folder also lets the dock refract the image behind it.
 
 ![Close-up of the Clear–Tinted slider and the matching dock. The wallpaper shows through the clear dock, then darkens behind the icons as tint increases.](docs/images/liquid-glass-dock.gif)
 
 ## Make it your home screen
 
 1. Download the APK from the release link above and open it. If Android asks, allow the app you used to open the file to install it.
-2. Open **Butler Home**, hold an empty spot, and choose **⋯ → Use as home**.
+2. Open **Butler Home**, hold an empty spot, and choose **Settings → Use as home**.
 3. To switch back, select your previous launcher under **Settings → Apps → Default apps → Home app**.
 
-The dock starts empty. Hold an app in the drawer to place it on Home or in the dock. Drop one app onto another to make a folder. In edit mode, drag a widget’s bottom-right corner to resize it.
+Hold an app in the drawer to drag it. Release your finger over **Cancel** to return immediately to your place in the drawer. Drop the app on **Uninstall** to open Android’s confirmation.
 
-Choose **⋯ → Set up glass wallpaper** and select a local folder to change the background every 30 minutes. Once the folder is set up, the menu item is called **Wallpaper rotation**. Use **Export settings** and **Import settings** in the same menu to transfer a layout. After a fresh install, tap restored widgets to reconnect them and grant access to the wallpaper folder again if prompted.
+The dock starts empty. Hold an app in the drawer to place it on Home or in the dock. Drop one app onto another to make a folder. Hold an empty spot on either Home or the widget page for **+ Widget**, **Settings**, and **Done**. Adding a widget places it on the page you’re editing. In edit mode, drag a widget’s bottom-right corner to resize it.
+
+Choose **Settings → Set up glass wallpaper** and select a local folder to change the background every 30 minutes. Once the folder is set up, the menu item is called **Wallpaper rotation**. Use **Export settings** and **Import settings** in the same menu to transfer a layout. After a fresh install, tap restored widgets to reconnect them and grant access to the wallpaper folder again if prompted.
 
 ## Development and credits
 

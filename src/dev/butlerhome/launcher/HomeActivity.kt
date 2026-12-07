@@ -30,6 +30,7 @@ import android.graphics.Color
 import android.graphics.ColorFilter
 import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.Point
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.Drawable.ConstantState
@@ -124,7 +125,6 @@ internal class HomeActivity : Activity() {
     private lateinit var root: FrameLayout
     private lateinit var dockLayer: FrameLayout
     private lateinit var dock: LinearLayout
-    private lateinit var widgetEditBar: LinearLayout
     private lateinit var editBar: LinearLayout
     private lateinit var dockScroll: HorizontalScrollView
     private var folderOverlay: FolderOverlay? = null
@@ -148,7 +148,6 @@ internal class HomeActivity : Activity() {
     private var dockIconSize = 0
     private var preferredDockSlotWidth = 0
     private var dockSlotWidth = 0
-    private var dockHasContent = false
     private var appearanceDialog: AlertDialog? = null
     private var wallpaper: WallpaperManager? = null
     private var wallpaperGeneration = 0
@@ -330,34 +329,78 @@ internal class HomeActivity : Activity() {
         }
     }
 
+    private lateinit var dragActions: LinearLayout
+    private var drawerBeforeDrag: Bundle? = null
+    private var drawerDrag: DragItem? = null
+
     private fun createEditBar() {
         editBar = Style.row(this)
-        editBar.background = glass.surface(28)
-        Style.pad(editBar, 6)
-        addEditButton("+", "Add widget") { newWidget() }
-        addEditButton("⋯", "Launcher settings") { this.settings() }
-        addEditButton("Done", "Done editing") { setEditing(false) }
+        fun addButton(text: String, label: String, action: Runnable) {
+            val button = Style.button(this, text, label, glass.surface(24), action).apply {
+                textSize = 16f
+            }
+            val at = LinearLayout.LayoutParams(0, Style.dp(this, 48f), 1f)
+            if (editBar.childCount > 0) at.marginStart = Style.dp(this, 8f)
+            editBar.addView(button, at)
+        }
+        addButton("+ Widget", "Add widget") { newWidget() }
+        addButton("Settings", "Launcher settings") { settings() }
+        addButton("Done", "Done editing") { setEditing(false) }
         val bar = FrameLayout.LayoutParams(-1, Style.dp(this, 56f), Gravity.TOP)
         bar.setMargins(Style.dp(this, 12f), Style.dp(this, 4f), Style.dp(this, 12f), 0)
         root.addView(editBar, bar)
-        widgetEditBar = Style.row(this)
-        val add = Style.button(this, "+ Widget", "Add widget", glass.surface(24)) { newWidget() }
-        val done = Style.button(this, "Done", "Done editing", glass.surface(24)) {
-            setEditing(false)
-        }
-        add.textSize = 16f
-        done.textSize = 16f
-        widgetEditBar.addView(
-            add,
-            LinearLayout.LayoutParams(Style.dp(this, 100f), Style.dp(this, 44f))
+
+        dragActions = Style.row(this).apply { visibility = View.GONE }
+        val cancel = drawerDropTarget("Cancel", 0xff385777.toInt()) { cancelDrawerDrag() }
+        val uninstall = drawerDropTarget("Uninstall", 0xffa73441.toInt(), ::requestUninstall)
+        uninstall.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_uninstall, 0, 0, 0)
+        uninstall.compoundDrawablePadding = Style.dp(this, 8f)
+        dragActions.addView(cancel, LinearLayout.LayoutParams(-2, -1))
+        val beside = LinearLayout.LayoutParams(-2, -1)
+        beside.marginStart = Style.dp(this, 8f)
+        dragActions.addView(uninstall, beside)
+        val targetAt = FrameLayout.LayoutParams(
+            -2,
+            Style.dp(this, 48f),
+            Gravity.TOP or Gravity.CENTER_HORIZONTAL
         )
-        widgetEditBar.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        widgetEditBar.addView(
-            done,
-            LinearLayout.LayoutParams(Style.dp(this, 72f), Style.dp(this, 44f))
-        )
-        root.addView(widgetEditBar, FrameLayout.LayoutParams(bar))
+        targetAt.topMargin = Style.dp(this, 8f)
+        root.addView(dragActions, targetAt)
     }
+
+    private fun drawerDropTarget(label: String, hover: Int, drop: (DragItem) -> Unit): TextView =
+        Style.title(this, label, 16).apply {
+            gravity = Gravity.CENTER
+            val padding = Style.dp(context, 16f)
+            setPadding(padding, 0, padding, 0)
+            background = android.graphics.drawable.StateListDrawable().apply {
+                addState(
+                    intArrayOf(android.R.attr.state_activated),
+                    android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius = Style.dp(context, 28f).toFloat()
+                        setColor(hover)
+                    }
+                )
+                addState(intArrayOf(), glass.dialogSurface())
+            }
+            setOnDragListener { _, event ->
+                val item = drawerDrag
+                if (item == null || event.localState !== item) return@setOnDragListener false
+                when (event.action) {
+                    DragEvent.ACTION_DRAG_ENTERED -> isActivated = true
+
+                    DragEvent.ACTION_DRAG_EXITED -> isActivated = false
+
+                    DragEvent.ACTION_DROP -> drop(item)
+
+                    DragEvent.ACTION_DRAG_ENDED -> {
+                        finishDrawerDrag()
+                        setEditing(true)
+                    }
+                }
+                true
+            }
+        }
 
     private fun createDock() {
         val scroll =
@@ -447,12 +490,6 @@ internal class HomeActivity : Activity() {
         }
     }
 
-    private fun addEditButton(text: String, label: String, action: Runnable) {
-        val b = Style.button(this, text, label, action = action)
-        b.textSize = (if (text.length > 1) 14 else 23).toFloat()
-        editBar.addView(b, LinearLayout.LayoutParams(0, -1, 1f))
-    }
-
     fun setEditing(on: Boolean) {
         if (editing == on) return
         if (!on) widgets.closeMemberEditor()
@@ -463,12 +500,9 @@ internal class HomeActivity : Activity() {
 
     fun syncEditBar() {
         if (!::editBar.isInitialized) return
-        val widgetPage = pages.page == 0
-        val show = editing
-        editBar.visibility = if (show && !widgetPage) View.VISIBLE else View.GONE
-        widgetEditBar.visibility = if (show && widgetPage) View.VISIBLE else View.GONE
+        editBar.visibility = if (editing && drawerDrag == null) View.VISIBLE else View.GONE
         val pageAt = pages.layoutParams as FrameLayout.LayoutParams
-        val top = if (editing) Style.dp(this, 66f) else 0
+        val top = if (editing || drawerDrag != null) Style.dp(this, 66f) else 0
         if (pageAt.topMargin != top || pageAt.bottomMargin != 0) {
             pageAt.topMargin = top
             pageAt.bottomMargin = 0
@@ -644,7 +678,11 @@ internal class HomeActivity : Activity() {
         measureRow = DrawerRow()
         drawerTextParams = measureRow!!.metrics
         list.onItemLongClickListener = OnItemLongClickListener { _, v, pos, _ ->
-            beginAppDrag(v, DragItem(id(filtered[pos]), null))
+            val item = DragItem(id(filtered[pos]), null)
+            drawerDrag = item
+            drawerBeforeDrag = saveDrawerState()
+            dragActions.visibility = View.VISIBLE
+            beginAppDrag(v, item)
         }
     }
 
@@ -1543,15 +1581,64 @@ internal class HomeActivity : Activity() {
         return tile
     }
 
+    private fun finishDrawerDrag() {
+        drawerDrag = null
+        drawerBeforeDrag = null
+        for (i in 0 until dragActions.childCount) {
+            dragActions.getChildAt(i).isActivated = false
+        }
+        dragActions.visibility = View.GONE
+        syncEditBar()
+    }
+
+    private fun cancelDrawerDrag() {
+        val viewport = drawerBeforeDrag
+        finishDrawerDrag()
+        pages.show(2, false)
+        drawerStateToRestore = viewport
+        restoreDrawerViewport()
+    }
+
+    private fun requestUninstall(item: DragItem) {
+        val target = ComponentName.unflattenFromString(item.component ?: return) ?: return
+        val request =
+            Intent(Intent.ACTION_DELETE, Uri.fromParts("package", target.packageName, null))
+        try {
+            startActivity(request)
+        } catch (e: ActivityNotFoundException) {
+            Style.toast(this, "Android couldn’t open the uninstaller")
+        } catch (e: SecurityException) {
+            Style.toast(this, "Android blocked this uninstall request")
+        }
+    }
+
+    private fun appDragShadow(source: View): DragShadowBuilder {
+        if (source !is DrawerRow) return DragShadowBuilder(source)
+        val icon = source.image
+        return object : DragShadowBuilder(icon) {
+            override fun onProvideShadowMetrics(size: Point, touch: Point) {
+                val gap = Style.dp(this@HomeActivity, 20f)
+                size.set(icon.width, icon.height + gap)
+                touch.set(size.x / 2, size.y)
+            }
+        }
+    }
+
     fun beginAppDrag(source: View, item: DragItem): Boolean {
         if (
             !source.startDragAndDrop(
                 ClipData.newPlainText("App", item.component),
-                DragShadowBuilder(source),
+                appDragShadow(source),
                 item,
                 0
             )
         ) {
+            if (drawerDrag === item) finishDrawerDrag()
+            return true
+        }
+        if (drawerDrag === item) {
+            // The drawer and its drop targets need no new widget or shortcut views.
+            pages.show(1, false)
             return true
         }
         if (item.folder == null) closeFolder()
@@ -1612,7 +1699,7 @@ internal class HomeActivity : Activity() {
     private fun openFolder(key: String, tile: View, anchor: View) {
         val folder = store.folders[key] ?: return
         closeFolder()
-        val behind = listOf(pages, editBar, widgetEditBar)
+        val behind = listOf(pages, editBar)
         if (Build.VERSION.SDK_INT >= 31) {
             val radius = Style.dp(this, 4f).toFloat()
             val blur = android.graphics.RenderEffect.createBlurEffect(
@@ -1784,14 +1871,15 @@ internal class HomeActivity : Activity() {
                 )
             }
         }
-        dockHasContent = editing || dock.childCount > 0
-        pages.homeBottom(if (dockHasContent) Style.dp(this, (dockHeight + 16).toFloat()) else 0)
         positionDock()
     }
 
     private fun positionDock() {
         if (glassDock == null) return
         val count = dock.childCount
+        val emptyDropTarget = editing || drawerDrag != null
+        val dockHasContent = emptyDropTarget || count > 0
+        pages.homeBottom(if (dockHasContent) Style.dp(this, (dockHeight + 16).toFloat()) else 0)
         val available =
             max(
                 0.0,
@@ -1800,7 +1888,7 @@ internal class HomeActivity : Activity() {
             )
                 .toInt()
         val padding = dock.paddingLeft + dock.paddingRight
-        var width = if (editing) minOf(available, preferredDockSlotWidth + padding) else 0
+        var width = if (emptyDropTarget) minOf(available, preferredDockSlotWidth + padding) else 0
         if (count > 0 && available > 0) {
             // Compress spacing before allowing the dock to scroll.
             val minSlot =
@@ -2469,23 +2557,17 @@ internal class HomeActivity : Activity() {
         super.onDestroy()
     }
 
+    private fun saveDrawerState(): Bundle = drawerStateToRestore ?: Bundle().apply {
+        putString("query", search.text.toString())
+        putParcelable("viewport", list.onSaveInstanceState())
+        if (letterSpacing) {
+            putIntArray("letterPadding", intArrayOf(list.paddingTop, list.paddingBottom))
+        }
+    }
+
     override fun onSaveInstanceState(s: Bundle) {
         s.putInt("page", pages.page)
-        if (pages.page == 2) {
-            var drawerState = drawerStateToRestore
-            if (drawerState == null) {
-                drawerState = Bundle()
-                drawerState.putString("query", search.text.toString())
-                drawerState.putParcelable("viewport", list.onSaveInstanceState())
-                if (letterSpacing) {
-                    drawerState.putIntArray(
-                        "letterPadding",
-                        intArrayOf(list.paddingTop, list.paddingBottom)
-                    )
-                }
-            }
-            s.putBundle("drawer", drawerState)
-        }
+        if (pages.page == 2) s.putBundle("drawer", saveDrawerState())
         super.onSaveInstanceState(s)
     }
 

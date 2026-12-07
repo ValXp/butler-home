@@ -127,14 +127,15 @@ internal class LiquidGlass(
                 null,
                 Shader.TileMode.CLAMP
             )
+        val fade = (corner / lens.height()).coerceIn(0f, .5f) * .45f
         rim =
             LinearGradient(
                 lens.left,
                 lens.top,
-                lens.right,
+                lens.left,
                 lens.bottom,
-                intArrayOf(0xdcffffff.toInt(), 0x46ffffff, 0x42203345, 0xafffffff.toInt()),
-                floatArrayOf(0f, .32f, .68f, 1f),
+                intArrayOf(0xdcffffff.toInt(), 0x00ffffff, 0x00ffffff, 0xafffffff.toInt()),
+                floatArrayOf(0f, fade, 1f - fade, 1f),
                 Shader.TileMode.CLAMP
             )
     }
