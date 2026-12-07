@@ -71,24 +71,24 @@ internal object GlassAppearance {
         fun blend(clear: Int, tinted: Int) = (clear + (tinted - clear) * fraction).roundToInt()
         return GlassTuning { control ->
             when (control) {
-                GlassControl.FROST -> blend(28, 82)
-                GlassControl.CURVATURE -> blend(95, 55)
-                GlassControl.DEPTH -> blend(26, 18)
-                GlassControl.DISPERSION -> blend(24, 8)
-                GlassControl.ZOOM -> blend(106, 102)
-                GlassControl.SHINE -> blend(72, 58)
-                GlassControl.AMBIENT -> if (dark) 22 else 30
-                GlassControl.FILL -> 68
-                GlassControl.RIM -> 1
-                GlassControl.GLOW -> 34
-                GlassControl.GLOW_WIDTH -> 6
-                GlassControl.TINT -> if (dark) blend(10, 62) else blend(11, 68)
-                GlassControl.RED -> if (dark) 8 else 96
-                GlassControl.GREEN -> if (dark) 9 else 97
-                GlassControl.BLUE -> if (dark) 12 else 100
-                GlassControl.BRIGHTNESS -> if (dark) blend(94, 62) else blend(104, 106)
-                GlassControl.SATURATION -> blend(118, 110)
-                GlassControl.OPACITY -> blend(97, 100)
+                GlassControl.FROST -> blend(32, 82)
+                GlassControl.CURVATURE -> blend(98, 56)
+                GlassControl.DEPTH -> blend(28, 18)
+                GlassControl.DISPERSION -> blend(22, 8)
+                GlassControl.ZOOM -> blend(110, 103)
+                GlassControl.SHINE -> blend(84, 64)
+                GlassControl.AMBIENT -> if (dark) 24 else 36
+                GlassControl.FILL -> 78
+                GlassControl.RIM -> 2
+                GlassControl.GLOW -> 54
+                GlassControl.GLOW_WIDTH -> 9
+                GlassControl.TINT -> if (dark) blend(12, 62) else blend(16, 68)
+                GlassControl.RED -> if (dark) 10 else 94
+                GlassControl.GREEN -> if (dark) 12 else 96
+                GlassControl.BLUE -> if (dark) 16 else 100
+                GlassControl.BRIGHTNESS -> if (dark) blend(94, 62) else blend(108, 106)
+                GlassControl.SATURATION -> blend(116, 108)
+                GlassControl.OPACITY -> blend(98, 100)
                 else -> control.initial
             }
         }
@@ -152,7 +152,7 @@ internal class SampledLens {
         lens.setFloatUniform("box", bounds.left, bounds.top, bounds.right, bounds.bottom)
         lens.setFloatUniform("radius", radius)
         lens.setFloatUniform("density", density)
-        lens.setFloatUniform("curvature", tuning.fraction(GlassControl.CURVATURE) * .56f)
+        lens.setFloatUniform("curvature", tuning.fraction(GlassControl.CURVATURE) * .68f)
         lens.setFloatUniform("frost", tuning.fraction(GlassControl.FROST))
         lens.setFloatUniform(
             "optics",
@@ -248,15 +248,19 @@ internal class SampledLens {
                 float x = clamp(-edge / max(depth, 0.001), 0.0, 1.0);
                 // The ideal bevel has an infinite slope at the rim. Extend its tangent
                 // over the outer tenth so all seven rays still move forward at full bend.
-                float slope = curvature * 1.15 * (1.0 + optics.y) * optics.z;
+                float slope = curvature * 1.25 * (1.0 + optics.y) * optics.z;
                 float tangent = max(0.1, 1.0 - inversesqrt(1.0 + 1.01 * slope * slope));
                 float t = max(x, tangent);
                 float arc = sqrt((2.0 - t) * t);
                 float bevel = 1.0 - arc + (t - x) * (1.0 - t) / arc;
-                float pull = curvature * depth * 1.15 * bevel;
-                float2 base = point + origin + local * (1.0 / optics.z - 1.0) - outward * pull;
-                float2 spread = outward * pull * optics.y;
-                float localFrost = mix(frost * 0.45, frost, x);
+                // Blend edge normal with subtle radial lens pull so even vertical ridges
+                // bend cleanly into iOS Liquid Glass's curved edge refraction.
+                float2 radial = local / max(length(local), 1.0);
+                float2 lensDir = normalize(outward + radial * 0.42);
+                float pull = curvature * depth * 1.25 * bevel;
+                float2 base = point + origin + local * (1.0 / optics.z - 1.0) - lensDir * pull;
+                float2 spread = lensDir * pull * optics.y;
+                float localFrost = mix(frost * 0.42, frost, x);
                 half3 color = wallpaper(base, localFrost);
                 if (dot(spread, spread) >= 0.04) {
                     half3 a = wallpaper(base + spread, localFrost);
@@ -283,32 +287,36 @@ internal class SampledLens {
                 // Gentle top-to-bottom internal glass illumination matching iOS 27 dock gradient.
                 float yNorm = local.y / max(halfSize.y, 1.0);
                 float sheenScale = isDark > 0.5
-                    ? mix(0.025, 0.045, tintAlpha)
-                    : mix(0.045, 0.09, tintAlpha);
-                float bodySheen = smoothstep(0.85, -0.95, yNorm) * sheenScale;
-                color = mix(color, half3(1.0), half(bodySheen));
+                    ? mix(0.03, 0.05, tintAlpha)
+                    : mix(0.065, 0.10, tintAlpha);
+                float bodySheen = smoothstep(0.90, -0.95, yNorm) * sheenScale;
+                color = mix(color, half3(0.96, 0.98, 1.0), half(bodySheen));
 
-                // Physically modulated 360-degree glass bevel rim + soft inner caustic sheen.
-                // Scales with local backdrop brightness so dark areas stay subtle while bright
-                // areas gleam cleanly, matching iOS 27's measured rim luminance.
-                float rimW = max(widths.x * 1.25, 1.25 * density);
-                float rimMask = smoothstep(-rimW, -0.1 * density, edge);
+                // Soft 3D glass bevel glow + crisp outer glass catchlight matching iOS 27.
+                // Scales with local backdrop brightness so dark areas stay refined while bright
+                // areas gleam cleanly with real physical glass thickness.
+                float crispW = max(widths.x * 0.55, 1.0 * density);
+                float crispRim = smoothstep(-crispW, -0.05 * density, edge);
+                float rimW = max(widths.x * 1.25, 2.5 * density);
+                float rimMask = pow(clamp(1.0 + edge / max(rimW, 0.001), 0.0, 1.0), 1.7);
                 float glowMask = widths.y > 0.0
-                    ? pow(clamp(1.0 + edge / max(widths.y, 0.001), 0.0, 1.0), 2.1) : 0.0;
+                    ? pow(clamp(1.0 + edge / max(widths.y, 0.001), 0.0, 1.0), 2.0) : 0.0;
                 float facing = dot(outward, lightDirection);
-                float primary = pow(max(facing, 0.0), 1.4);
-                float secondary = pow(max(-facing, 0.0), 1.6) * light.z;
-                float verticalBias = 0.72 + 0.28 * abs(outward.y);
-                float lumaMod = mix(0.58, 1.18, bgLuma);
-                float rimEnergy = clamp(light.y + primary * 0.68 + secondary * 0.48, 0.0, 1.0)
+                float primary = pow(max(facing, 0.0), 1.35);
+                float secondary = pow(max(-facing, 0.0), 1.55) * light.z;
+                float verticalBias = 0.56 + 0.44 * abs(outward.y);
+                float lumaMod = mix(0.62, 1.24, bgLuma);
+                float rimEnergy = clamp(light.y + primary * 0.68 + secondary * 0.52, 0.0, 1.0)
                     * verticalBias * lumaMod;
-                float glowEnergy = (primary * 0.60 + secondary * 0.40 + light.y * 0.25)
+                float glowEnergy = (primary * 0.55 + secondary * 0.42 + light.y * 0.35)
                     * light.w * lumaMod;
-                float rimStrength = isDark > 0.5 ? 0.42 : mix(0.46, 0.58, tintAlpha);
-                float glowStrength = isDark > 0.5 ? 0.16 : mix(0.18, 0.26, tintAlpha);
-                float spec = light.x * (rimMask * rimEnergy * rimStrength
+                float crispStrength = isDark > 0.5 ? 0.24 : mix(0.32, 0.38, tintAlpha);
+                float rimStrength = isDark > 0.5 ? 0.36 : mix(0.44, 0.54, tintAlpha);
+                float glowStrength = isDark > 0.5 ? 0.20 : mix(0.26, 0.32, tintAlpha);
+                float spec = light.x * (crispRim * rimEnergy * crispStrength
+                                        + rimMask * rimEnergy * rimStrength
                                         + glowMask * glowEnergy * glowStrength);
-                color = mix(color, half3(0.95, 0.97, 1.0), half(clamp(spec, 0.0, 0.48)));
+                color = mix(color, half3(0.94, 0.96, 1.0), half(clamp(spec, 0.0, 0.62)));
 
                 // Subtle outer edge definition in Light Mode against very bright wallpapers.
                 if (isDark < 0.5) {
