@@ -20,7 +20,7 @@ Swipe right to the widget page. Hold an empty spot to edit, then use **Edit → 
 
 ## Tune Liquid Glass
 
-Hold an empty spot on Home and open **Settings → Liquid Glass**. One slider changes the dock, drawer, search field, folders, menus and edit controls together. Android’s Light and Dark modes switch the glass between a pale tint and charcoal, even while a menu is open. Both have a lightly frosted center and soft highlights toward the upper left and lower right. Follow the slider from the default through clear and fully tinted, then back again. The close-up underneath shows the same dock on Home at sampled settings along the way. On Android 13 and up, choosing a wallpaper folder also lets the glass refract the image behind it.
+Hold an empty spot on Home and open **Settings → Liquid Glass**. One slider changes the dock, drawer, search field, folders, menus and edit controls together. Android’s Light and Dark modes switch the glass between a pale tint and charcoal, even while a menu is open. Both have a lightly frosted center and soft highlights toward the upper left and lower right. Follow the slider from the default through clear and fully tinted, then back again. The close-up underneath shows the same dock on Home at sampled settings along the way. On Android 13 and up, choosing a wallpaper also lets the glass refract the image behind it.
 
 ![Close-up of the Clear–Tinted slider and the matching dock. The wallpaper shows through the clear dock, then darkens behind the icons as tint increases.](docs/images/liquid-glass-dock.gif)
 
@@ -34,7 +34,7 @@ Hold an app in the drawer to drag it. Release your finger over **Cancel** to ret
 
 The dock starts empty. Hold an app in the drawer to place it on Home or in the dock. Drop one app onto another to make a folder. Hold an empty spot on either Home or the widget page to enter edit mode. Tap **Edit** for **Add Widget**, **Customize**, or **Launcher Settings**, and tap **Done** to finish. Adding a widget places it on the page you’re editing. In edit mode, drag a widget’s bottom-right corner to resize it.
 
-Choose **Settings → Set up glass wallpaper** and select a local folder to change the background every 30 minutes. Once the folder is set up, the menu item is called **Wallpaper rotation**. Use **Export settings** and **Import settings** in the same menu to transfer a layout. After a fresh install, tap restored widgets to reconnect them and grant access to the wallpaper folder again if prompted.
+Open **Settings → Wallpaper → Choose photo** to use a single image. To cycle through a folder instead, turn on **Rotate every 30 minutes**. Turn it off to keep the current image or choose another photo. Use **Export settings** and **Import settings** in the same menu to transfer a layout. After a fresh install, tap restored widgets to reconnect them and grant access to the wallpaper folder again if prompted.
 
 ## Development and credits
 

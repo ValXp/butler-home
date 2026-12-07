@@ -1975,7 +1975,7 @@ internal class HomeActivity : Activity() {
                 "Liquid Glass",
                 "Use as home",
                 "Choose another launcher",
-                if (rotation.configured()) "Wallpaper rotation" else "Set up glass wallpaper",
+                "Wallpaper",
                 "Hidden apps",
                 "Dock size",
                 "Export settings",
@@ -2214,54 +2214,51 @@ internal class HomeActivity : Activity() {
     }
 
     fun rotationSettings() {
-        val status =
-            if (rotation.configured()) {
-                (if (rotation.enabled()) "Rotating every 30 minutes." else "Rotation paused.")
-            } else {
-                "Choose a folder once to rotate your home wallpaper every 30 minutes."
-            }
-        val error = rotation.prefs.getString("error", "").orEmpty()
-        val lensStatus =
-            when {
-                glass.hasBackdrop() -> "Lens active · wallpaper image loaded."
-                rotation.configured() -> "Lens waiting for the saved wallpaper image."
-                else -> "Lens off · no wallpaper folder selected."
-            }
-        val message = buildString {
-            append(status).append('\n').append(lensStatus)
-            append("\n\nImages directly in the folder are used. ")
-            append(
-                "Home wallpaper and glass share the same image. Lock-screen wallpaper is " +
-                    "not targeted. "
-            )
-            append("Android may delay background changes; home catches up when opened.")
-            if (error.isNotEmpty()) append("\n\n").append(error)
+        val body = Style.col(this)
+        val inset = Style.dp(this, 24f)
+        body.setPadding(inset, 0, inset, 0)
+        val toggle = android.widget.Switch(this).apply {
+            text = "Rotate every 30 minutes"
+            setTextColor(Style.ink(context, Style.INK))
+            minHeight = Style.dp(this@HomeActivity, 48f)
+            isChecked = this@HomeActivity.rotation.enabled()
         }
-        val builder =
-            Glass.Builder(this)
-                .setTitle("Wallpaper rotation")
-                .setMessage(message)
-                .setPositiveButton(
-                    if (rotation.configured()) "Choose another folder" else "Choose folder"
-                ) { d: DialogInterface?, n: Int ->
+        body.addView(toggle)
+        val dialog = Glass.Builder(this)
+            .setTitle("Wallpaper")
+            .setView(body)
+            .setPositiveButton(if (toggle.isChecked) "Choose folder" else "Choose photo") { _, _ ->
+                if (toggle.isChecked) {
                     chooseWallpaperFolder()
-                }
-                .setNegativeButton("Close", null)
-        if (rotation.configured()) {
-            builder.setNeutralButton(if (rotation.enabled()) "Pause" else "Resume") {
-                    d: DialogInterface?,
-                    n: Int
-                ->
-                if (rotation.enabled()) {
-                    rotation.pause()
-                    main.removeCallbacks(rotationTick)
                 } else {
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("image/*")
+                    try {
+                        startActivityForResult(intent, WallpaperRotation.REQUEST_IMAGE)
+                    } catch (e: ActivityNotFoundException) {
+                        Style.toast(this, "The Android image picker is unavailable")
+                    }
+                }
+            }
+            .setNegativeButton("Done", null)
+            .show()
+        toggle.setOnCheckedChangeListener { _, checked ->
+            if (checked && !rotation.configured()) {
+                dialog.dismiss()
+                chooseWallpaperFolder()
+            } else {
+                if (checked) {
                     rotation.resume()
                     requestRotation()
+                } else {
+                    rotation.pause()
+                    main.removeCallbacks(rotationTick)
                 }
+                dialog.getButton(DialogInterface.BUTTON_POSITIVE).text =
+                    if (checked) "Choose folder" else "Choose photo"
             }
         }
-        builder.show()
     }
 
     fun appearance() {
@@ -2471,7 +2468,7 @@ internal class HomeActivity : Activity() {
         started = true
         closeWallpaperGate()
         rotation.prefs.registerOnSharedPreferenceChangeListener(rotationChanged)
-        if (currentWallpaper == null && rotation.configured()) {
+        if (currentWallpaper == null && rotation.hasImage()) {
             val size = wallpaperSize()
             rotation.restore(size[0], size[1]) { result: WallpaperRotation.Result ->
                 if (started && currentWallpaper == null && result.frame != null) {
@@ -2499,7 +2496,6 @@ internal class HomeActivity : Activity() {
         syncWidgetVisibility()
         glassDock!!.prepareReturn()
         positionDock()
-        root.post { this.showGlassSetup() }
         returnDiagnostics!!.leave("resume", diagnosticBegan)
     }
 
@@ -2526,32 +2522,7 @@ internal class HomeActivity : Activity() {
             if (focused) armWallpaperGate() else closeWallpaperGate()
         }
         if (::pages.isInitialized) syncWidgetVisibility()
-        if (focused && ::root.isInitialized) root.post { this.showGlassSetup() }
         returnDiagnostics?.focus(focused, diagnosticBegan)
-    }
-
-    private fun showGlassSetup() {
-        if (
-            !started ||
-            rotation.configured() ||
-            rotation.prefs.getInt("setupShownVersion", 0) >= 6 ||
-            !hasWindowFocus()
-        ) {
-            return
-        }
-        rotation.prefs.edit().putInt("setupShownVersion", 6).apply()
-        Glass.Builder(this)
-            .setTitle("Set up glass wallpaper")
-            .setMessage(
-                "Choose your wallpaper folder once. Butler will rotate its images every 30 " +
-                    "minutes and use the same image for the glass lens. Until setup, the dock " +
-                    "uses a translucent material without refraction."
-            )
-            .setPositiveButton("Choose folder") { d: DialogInterface?, n: Int ->
-                chooseWallpaperFolder()
-            }
-            .setNegativeButton("Not now", null)
-            .show()
     }
 
     override fun onStop() {
@@ -2635,6 +2606,17 @@ internal class HomeActivity : Activity() {
     override fun onActivityResult(q: Int, r: Int, d: Intent?) {
         super.onActivityResult(q, r, d)
         if (SettingsDocuments.result(this, q, r, d)) return
+        if (q == WallpaperRotation.REQUEST_IMAGE) {
+            val image = d?.data
+            if (r == RESULT_OK && image != null) {
+                val size = wallpaperSize()
+                rotation.chooseImage(image, size[0], size[1]) { result ->
+                    applyRotation(result)
+                    if (result.error != null) Style.toast(this, result.error)
+                }
+            }
+            return
+        }
         if (q == WallpaperRotation.REQUEST_FOLDER) {
             if (r == RESULT_OK && d != null) {
                 val size = wallpaperSize()
