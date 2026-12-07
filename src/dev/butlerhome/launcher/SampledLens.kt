@@ -74,7 +74,7 @@ internal object GlassAppearance {
                 GlassControl.FROST -> blend(14, 82)
                 GlassControl.CURVATURE -> blend(98, 52)
                 GlassControl.DEPTH -> blend(15, 11)
-                GlassControl.DISPERSION -> blend(8, 3)
+                GlassControl.DISPERSION -> blend(3, 1)
                 GlassControl.ZOOM -> blend(104, 102)
                 GlassControl.SHINE -> blend(98, 54)
                 GlassControl.AMBIENT -> if (dark) 22 else 26
@@ -86,8 +86,8 @@ internal object GlassAppearance {
                 GlassControl.RED -> if (dark) blend(26, 20) else 98
                 GlassControl.GREEN -> if (dark) blend(28, 22) else 99
                 GlassControl.BLUE -> if (dark) blend(32, 26) else 100
-                GlassControl.BRIGHTNESS -> if (dark) blend(102, 98) else blend(112, 106)
-                GlassControl.SATURATION -> if (dark) blend(114, 110) else blend(116, 112)
+                GlassControl.BRIGHTNESS -> if (dark) blend(101, 100) else 100
+                GlassControl.SATURATION -> if (dark) blend(114, 112) else blend(112, 108)
                 GlassControl.OPACITY -> blend(98, 100)
                 else -> control.initial
             }
@@ -287,19 +287,20 @@ internal class SampledLens {
                 float isDark = tintLuma < 0.5 ? 1.0 : 0.0;
                 float tintAlpha = clamp(tint.w, 0.0, 0.84);
                 if (isDark > 0.5) {
-                    // Luminous glass lift in Clear/Halfway + clean frosted smoked glass in Tinted.
+                    // Luminous glass lift in Clear/Halfway + clean lifted frosted glass in Tinted.
                     float darkMix = clamp((tintAlpha - 0.12) / 0.20, 0.0, 1.0);
-                    float darkGain = mix(0.90, 0.78, darkMix);
-                    float darkFloor = mix(0.115, 0.155, darkMix);
+                    float darkGain = mix(0.88, 0.76, darkMix);
+                    float darkFloor = mix(0.110, 0.185, darkMix);
                     color = clamp(color * half(darkGain) + half3(darkFloor), 0.0, 1.0);
-                    color = mix(color, half3(tint.rgb), half(tintAlpha * 0.06));
+                    color = mix(color, half3(tint.rgb), half(tintAlpha * 0.04));
                 } else {
-                    // Luminous translucent glass lift in Light Mode matching iPhone 15 Pro.
+                    // Soft shadow lift with preserved silver-white highlights (never clipped white)
+                    // so the bottom/right glass rim stays crisp on bright wallpapers.
                     float lightMix = clamp((tintAlpha - 0.12) / 0.14, 0.0, 1.0);
-                    float lightGain = mix(0.94, 0.82, lightMix);
-                    float lightFloor = mix(0.185, 0.215, lightMix);
+                    float lightGain = mix(0.79, 0.72, lightMix);
+                    float lightFloor = mix(0.155, 0.210, lightMix);
                     color = clamp(color * half(lightGain) + half3(lightFloor), 0.0, 1.0);
-                    color = mix(color, half3(tint.rgb), half(tintAlpha * 0.16));
+                    color = mix(color, half3(tint.rgb), half(tintAlpha * 0.12));
                 }
 
                 // Whisper-light top-to-bottom internal glass sheen matching iPhone 15 Pro.
@@ -330,9 +331,9 @@ internal class SampledLens {
 
                 // Subtle outer edge definition in Light Mode against very bright wallpapers.
                 if (isDark < 0.5) {
-                    float outerStroke = smoothstep(-0.85 * density, 0.0, edge);
-                    float brightEdge = smoothstep(0.68, 0.96, bgLuma) * 0.10 * outerStroke;
-                    color = mix(color, half3(0.08, 0.10, 0.14), half(brightEdge));
+                    float outerStroke = smoothstep(-1.15 * density, 0.0, edge);
+                    float brightEdge = smoothstep(0.62, 0.94, bgLuma) * 0.18 * outerStroke;
+                    color = mix(color, half3(0.18, 0.20, 0.24), half(brightEdge));
                 }
                 return half4(color * half(shapeAlpha), half(shapeAlpha));
             }
