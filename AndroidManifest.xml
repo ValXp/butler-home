@@ -8,7 +8,7 @@
   <application android:label="Butler Home" android:icon="@drawable/ic_home" android:theme="@style/HomeTheme" android:allowBackup="false" android:supportsRtl="true">
     <!-- Home owns its wallpaper and glass colors. Keep its window alive when the
          wallpaper-driven system palette replaces Android's resource overlays. -->
-    <activity android:name=".HomeActivity" android:configChanges="assetsPaths" android:exported="true" android:launchMode="singleTask" android:screenOrientation="portrait" android:stateNotNeeded="false" android:windowSoftInputMode="adjustResize">
+    <activity android:name=".HomeActivity" android:configChanges="assetsPaths|uiMode" android:exported="true" android:launchMode="singleTask" android:screenOrientation="portrait" android:stateNotNeeded="false" android:windowSoftInputMode="adjustResize">
       <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.HOME"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>
       <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
     </activity>

@@ -66,7 +66,7 @@ internal object GlassAppearance {
             ?: DEFAULT_LEVEL
         ).coerceIn(0, 100)
 
-    fun tuning(level: Int): GlassTuning {
+    fun tuning(level: Int, dark: Boolean): GlassTuning {
         val fraction = level.coerceIn(0, 100) / 100f
         fun blend(clear: Int, tinted: Int) = (clear + (tinted - clear) * fraction).roundToInt()
         return GlassTuning { control ->
@@ -81,11 +81,11 @@ internal object GlassAppearance {
                 GlassControl.RIM -> 2
                 GlassControl.GLOW -> 43
                 GlassControl.GLOW_WIDTH -> 5
-                GlassControl.TINT -> blend(20, 76)
-                GlassControl.RED -> 12
-                GlassControl.GREEN -> 13
-                GlassControl.BLUE -> 16
-                GlassControl.BRIGHTNESS -> blend(100, 82)
+                GlassControl.TINT -> if (dark) blend(20, 76) else blend(57, 84)
+                GlassControl.RED -> if (dark) 12 else 94
+                GlassControl.GREEN -> if (dark) 13 else 95
+                GlassControl.BLUE -> if (dark) 16 else 97
+                GlassControl.BRIGHTNESS -> if (dark) blend(100, 82) else 100
                 GlassControl.SATURATION -> blend(105, 90)
                 GlassControl.OPACITY -> blend(95, 100)
                 else -> control.initial
@@ -275,7 +275,7 @@ internal class SampledLens {
                               * max(line * line, light.w * glow * glow);
                 float along = local.x / max(halfSize.x, 1.0);
                 float catchLight = 1.0 - smoothstep(0.0, 1.05, abs(along - outward.y * 0.56));
-                shine *= 0.035 + 0.19 * catchLight;
+                shine *= 0.34 + 0.28 * catchLight;
                 return half4(mix(color, half3(1.0), half(shine)), 1.0);
             }
         """

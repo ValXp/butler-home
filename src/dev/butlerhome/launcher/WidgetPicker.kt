@@ -104,8 +104,9 @@ internal class WidgetPicker(
         search.isSingleLine = true
         search.hint = "Search widgets"
         search.textSize = 16f
-        search.setTextColor(Style.INK)
-        search.setHintTextColor(Style.MUTED)
+        search.setTextColor(Style.ink(activity, Style.INK))
+        search.setHintTextColor(Style.ink(activity, Style.MUTED))
+        Style.legible(search)
         search.background = null
         Style.pad(search, 14)
         view.addView(search, LinearLayout.LayoutParams(-1, Style.dp(activity, 52f)))

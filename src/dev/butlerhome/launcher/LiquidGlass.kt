@@ -122,7 +122,7 @@ internal class LiquidGlass(context: Context, radius: Int) : Drawable() {
             lens.top,
             lens.left + lens.width() * .74f,
             lens.top,
-            intArrayOf(0x05ffffff, 0x37ffffff, 0x05ffffff),
+            intArrayOf(0x5cffffff, 0x9effffff.toInt(), 0x5cffffff),
             floatArrayOf(0f, .5f, 1f),
             Shader.TileMode.CLAMP
         )
@@ -152,7 +152,7 @@ internal class LiquidGlass(context: Context, radius: Int) : Drawable() {
         canvas.drawRect(lens, paint)
         canvas.restore()
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = density * tuning[GlassControl.RIM] * .65f
+        paint.strokeWidth = density * tuning[GlassControl.RIM] * .84f
         paint.shader = rim
         canvas.drawRoundRect(lens, corner, corner, paint)
         paint.shader = null

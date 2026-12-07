@@ -1,10 +1,12 @@
 package dev.butlerhome.launcher
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -18,16 +20,62 @@ internal object Style {
     fun dp(context: Context, value: Float) =
         Math.round(value * context.resources.displayMetrics.density)
 
+    fun isDark(context: Context) = context.resources.configuration.uiMode and
+        Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+
+    fun ink(context: Context, color: Int): Int = when (color) {
+        INK, 0xff15171b.toInt() -> context.getColor(R.color.glass_ink)
+        MUTED, 0xff33363c.toInt() -> context.getColor(R.color.glass_muted)
+        else -> color
+    }
+
+    fun refreshInk(view: View) {
+        if (view is android.appwidget.AppWidgetHostView) return
+        when (view) {
+            is TextView -> {
+                val color = ink(view.context, view.currentTextColor)
+                if (color != view.currentTextColor) view.setTextColor(color)
+                if (view.hint !=
+                    null
+                ) {
+                    view.setHintTextColor(ink(view.context, view.currentHintTextColor))
+                }
+                legible(view)
+                if (view.compoundDrawableTintList != null) {
+                    view.compoundDrawableTintList =
+                        android.content.res.ColorStateList.valueOf(view.currentTextColor)
+                }
+            }
+
+            is android.widget.SeekBar -> sliderColors(view)
+
+            is android.widget.NumberPicker -> view.textColor = ink(view.context, INK)
+        }
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                refreshInk(view.getChildAt(i))
+            }
+        }
+        view.invalidate()
+    }
+
+    fun sliderColors(slider: android.widget.SeekBar) {
+        slider.thumbTintList = android.content.res.ColorStateList.valueOf(ink(slider.context, INK))
+        slider.progressTintList = android.content.res.ColorStateList.valueOf(
+            slider.context.getColor(R.color.glass_accent)
+        )
+    }
+
     fun legible(label: TextView) {
         val density = label.resources.displayMetrics.density
-        label.setShadowLayer(2 * density, 0f, density, android.graphics.Color.BLACK)
+        label.setShadowLayer(2 * density, 0f, density, label.context.getColor(R.color.glass_shadow))
     }
 
     @JvmStatic
     fun text(context: Context, label: String?, size: Int, color: Int) = TextView(context).apply {
         text = label
         textSize = size.toFloat()
-        setTextColor(color)
+        setTextColor(ink(context, color))
         legible(this)
         fontFeatureSettings = "kern"
     }

@@ -2,7 +2,6 @@ package dev.butlerhome.launcher
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.view.MotionEvent
 import android.view.View
@@ -38,10 +37,11 @@ internal class AlphabetRail(
         val x = (width - Style.dp(context, 46f)).toFloat()
         paint.textAlign = Paint.Align.CENTER
         paint.textSize = minOf(Style.dp(context, 10f).toFloat(), slot * .9f)
-        paint.setShadowLayer(density, 0f, density * .5f, 0xd9000000.toInt())
+        paint.setShadowLayer(density, 0f, density * .5f, context.getColor(R.color.glass_shadow))
         val baseline = slot * .5f - (paint.ascent() + paint.descent()) * .5f
         for (i in LETTERS.indices) {
-            paint.color = if (i == selected) Color.WHITE else 0xffe3e5eb.toInt()
+            paint.color =
+                context.getColor(if (i == selected) R.color.glass_ink else R.color.glass_muted)
             canvas.drawText(LETTERS, i, i + 1, x, baseline + i * slot, paint)
         }
     }

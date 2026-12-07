@@ -72,7 +72,8 @@ internal class FolderOverlay(
         addView(heading, LayoutParams(-2, dp(52), Gravity.CENTER))
         editor.gravity = Gravity.CENTER
         editor.textSize = 28f
-        editor.setTextColor(Style.INK)
+        editor.setTextColor(Style.ink(home, Style.INK))
+        Style.legible(editor)
         editor.background = null
         editor.setSingleLine()
         editor.setSelectAllOnFocus(true)

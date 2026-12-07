@@ -77,12 +77,16 @@ fun main() {
     check(GlassAppearance.saved(emptyMap<String, Any>()) == GlassAppearance.DEFAULT_LEVEL)
     check(GlassAppearance.saved(mapOf(GlassAppearance.KEY to 0)) == 0)
     for (level in listOf(0, 45, 100)) {
-        val tuning = GlassAppearance.tuning(level)
+        val tuning = GlassAppearance.tuning(level, true)
+        val light = GlassAppearance.tuning(level, false)
+        check(light[GlassControl.RED] > tuning[GlassControl.RED])
+        check(light[GlassControl.SHINE] == tuning[GlassControl.SHINE])
+        check(light[GlassControl.CURVATURE] == tuning[GlassControl.CURVATURE])
         check(tuning[GlassControl.FROST] in 14..82)
         if (level >
             0
         ) {
-            check(tuning[GlassControl.TINT] > GlassAppearance.tuning(0)[GlassControl.TINT])
+            check(tuning[GlassControl.TINT] > GlassAppearance.tuning(0, true)[GlassControl.TINT])
         }
     }
     val file = File.createTempFile("home-settings", ".json").also { it.deleteOnExit() }

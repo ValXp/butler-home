@@ -8,7 +8,10 @@
   <item name="android:windowIsTranslucent">true</item>
   <item name="android:windowBackground">@android:color/transparent</item>
   <item name="android:colorAccent">#a9ceff</item>
-  <item name="android:shadowColor">#ff000000</item>
+  <item name="android:textColorPrimary">@color/glass_ink</item>
+  <item name="android:textColorSecondary">@color/glass_muted</item>
+  <item name="android:textColorAlertDialogListItem">@color/glass_ink</item>
+  <item name="android:shadowColor">@color/glass_shadow</item>
   <item name="android:shadowRadius">4.0</item>
   <item name="android:shadowDy">1.0</item>
   <item name="android:fontFamily">sans</item>

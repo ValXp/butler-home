@@ -15,7 +15,9 @@ internal class Glass(private val context: Context) {
     private val imageWorker = Executors.newSingleThreadExecutor()
     var level = GlassAppearance.saved(prefs.all)
         private set
-    private var tuning = GlassAppearance.tuning(level)
+    private var dark = Style.isDark(context)
+    private var tuning = GlassAppearance.tuning(level, dark)
+    private val dialogs = ArrayList<WeakReference<View>>()
 
     private var backdrop: LensImage? = null
     private var backdropW = 0
@@ -70,8 +72,20 @@ internal class Glass(private val context: Context) {
         val next = value.coerceIn(0, 100)
         if (level == next) return
         level = next
-        applyTuning(GlassAppearance.tuning(level))
+        applyTuning(GlassAppearance.tuning(level, dark))
         prefs.edit().putInt(GlassAppearance.KEY, level).apply()
+    }
+
+    fun updateAppearance(root: View) {
+        val next = Style.isDark(context)
+        if (next == dark) return
+        dark = next
+        applyTuning(GlassAppearance.tuning(level, dark))
+        Style.refreshInk(root)
+        dialogs.removeIf { it.get() == null }
+        for (dialog in dialogs) {
+            dialog.get()?.let { Style.refreshInk(it) }
+        }
     }
 
     private fun applyTuning(value: GlassTuning) {
@@ -117,6 +131,8 @@ internal class Glass(private val context: Context) {
             val id = context.resources.getIdentifier(name, "id", "android")
             if (id != 0) window.findViewById<View>(id)?.background = null
         }
+        dialogs.removeIf { it.get() == null }
+        dialogs.add(WeakReference(content))
         content.background = surface(28)
         content.clipToOutline = true
         window.setDimAmount(.24f)
@@ -129,7 +145,7 @@ internal class Glass(private val context: Context) {
             dialog.getButton(id)?.apply {
                 backgroundTintList = null
                 background = Style.feedback()
-                setTextColor(Style.INK)
+                setTextColor(Style.ink(context, Style.INK))
                 Style.legible(this)
             }
         }

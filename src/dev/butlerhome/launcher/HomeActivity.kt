@@ -354,6 +354,7 @@ internal class HomeActivity : Activity() {
         val cancel = drawerDropTarget("Cancel", 0xff385777.toInt()) { cancelDrawerDrag() }
         val uninstall = drawerDropTarget("Uninstall", 0xffa73441.toInt(), ::requestUninstall)
         uninstall.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_uninstall, 0, 0, 0)
+        uninstall.compoundDrawableTintList = ColorStateList.valueOf(uninstall.currentTextColor)
         uninstall.compoundDrawablePadding = Style.dp(this, 8f)
         dragActions.addView(cancel, LinearLayout.LayoutParams(-2, -1))
         val beside = LinearLayout.LayoutParams(-2, -1)
@@ -642,11 +643,11 @@ internal class HomeActivity : Activity() {
         search = EditText(this)
         search.isSingleLine = true
         search.textSize = 17f
-        search.setTextColor(Style.INK)
-        search.setHintTextColor(Style.MUTED)
+        search.setTextColor(Style.ink(this, Style.INK))
+        search.setHintTextColor(Style.ink(this, Style.MUTED))
         search.hint = "Search apps"
         search.background = null
-        search.setShadowLayer(3f, 0f, 1f, -0x1000000)
+        Style.legible(search)
         Style.pad(search, 14)
         searchPill.addView(search, FrameLayout.LayoutParams(-1, -1))
         return searchPill
@@ -792,7 +793,6 @@ internal class HomeActivity : Activity() {
                 LayoutParams(Style.dp(this@HomeActivity, 30f), Style.dp(this@HomeActivity, 30f))
             )
             label = Style.text(this@HomeActivity, "", 15, Style.INK)
-            label.setShadowLayer(3f, 0f, 1f, -0x1000000)
             label.maxLines = 2
             label.ellipsize = TextUtils.TruncateAt.END
             label.setPadding(Style.dp(this@HomeActivity, 8f), 0, Style.dp(this@HomeActivity, 8f), 0)
@@ -804,6 +804,7 @@ internal class HomeActivity : Activity() {
     private fun drawerRow(p: Int, withIcon: Boolean, recycled: View?): View {
         val app = filtered[p]
         val row = if (recycled is DrawerRow) recycled else DrawerRow()
+        if (row.label.currentTextColor != getColor(R.color.glass_ink)) Style.refreshInk(row)
         val group = if (p == 0 || initial(filtered[p - 1]) != initial(app)) initial(app) else ""
         if (!TextUtils.equals(row.letter.text, group)) row.letter.text = group
         val details = text(app)
@@ -1035,7 +1036,7 @@ internal class HomeActivity : Activity() {
                     )
                     val check = CheckBox(this@HomeActivity)
                     check.text = label(app)
-                    check.setTextColor(Style.INK)
+                    check.setTextColor(Style.ink(check.context, Style.INK))
                     check.isChecked = chosen.contains(id(app))
                     check.setOnCheckedChangeListener { v: CompoundButton?, on: Boolean ->
                         if (on) chosen.add(id(app)) else chosen.remove(id(app))
@@ -1321,6 +1322,7 @@ internal class HomeActivity : Activity() {
                         // Keep already-ready dock/home artwork while replacements load. Removed
                         // components disappear now; new rows can show their names immediately.
                         icons.keys.retainAll(freshText.keys)
+                        if (pages.page == 2) drawerStateToRestore = saveDrawerState()
                         filter()
                         restoreDrawerViewport()
                         renderDock()
@@ -1542,7 +1544,6 @@ internal class HomeActivity : Activity() {
             12,
             Style.INK
         )
-        label.setShadowLayer(4f, 0f, 1f, -0x1000000)
         label.gravity = Gravity.CENTER
         label.maxLines = 2
         center.addView(label, LinearLayout.LayoutParams(-1, -2))
@@ -2015,6 +2016,7 @@ internal class HomeActivity : Activity() {
 
     override fun onConfigurationChanged(configuration: Configuration) {
         super.onConfigurationChanged(configuration)
+        glass.updateAppearance(root)
         // assetsPaths is handled in place so a wallpaper palette change keeps its window.
         // Resource-backed labels/icons must still be rediscovered for that configuration.
         placeholderIcon = null
@@ -2232,8 +2234,7 @@ internal class HomeActivity : Activity() {
             progress = glass.level
             contentDescription = "Liquid Glass tint"
             stateDescription = "${glass.level}%"
-            progressTintList = ColorStateList.valueOf(Style.ACCENT)
-            thumbTintList = ColorStateList.valueOf(Style.INK)
+            Style.sliderColors(this)
             setOnSeekBarChangeListener(object : OnSeekBarChangeListener {
                 override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
                     glass.setTintLevel(progress)

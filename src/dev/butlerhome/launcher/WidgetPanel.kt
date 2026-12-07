@@ -938,8 +938,8 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
         val row = Style.row(activity)
         val columns = NumberPicker(activity)
         val rows = NumberPicker(activity)
-        columns.textColor = Style.INK
-        rows.textColor = Style.INK
+        columns.textColor = Style.ink(activity, Style.INK)
+        rows.textColor = Style.ink(activity, Style.INK)
         columns.minValue = 1
         columns.maxValue = 4
         columns.value = s.w
