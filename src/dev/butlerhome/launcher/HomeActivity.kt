@@ -333,19 +333,67 @@ internal class HomeActivity : Activity() {
     private var drawerBeforeDrag: Bundle? = null
     private var drawerDrag: DragItem? = null
 
+    fun showEditMenu(anchor: View, actions: Map<String, () -> Unit>) {
+        val rows = Style.col(this)
+        val panel = android.widget.ScrollView(this)
+        panel.addView(rows)
+        glass.stylePanel(panel, 22)
+        val popup = android.widget.PopupWindow(panel, Style.dp(this, 224f), -2, true)
+        popup.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
+        popup.isOutsideTouchable = true
+        popup.elevation = Style.dp(this, 8f).toFloat()
+        for ((label, action) in actions) {
+            val row = Style.button(this, label, label) {
+                popup.dismiss()
+                action()
+            }
+            row.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            row.textSize = 17f
+            row.setPadding(Style.dp(this, 18f), 0, Style.dp(this, 12f), 0)
+            if (label.startsWith("Remove")) row.setTextColor(0xffff453a.toInt())
+            val icon = when (label) {
+                "Edit Stack" -> R.drawable.ic_menu_stack
+                "Edit Home Screen" -> R.drawable.ic_menu_grid
+                "Add Widget" -> R.drawable.ic_menu_add
+                "Customize" -> R.drawable.ic_menu_customize
+                "Launcher Settings" -> android.R.drawable.ic_menu_preferences
+                "Resize" -> R.drawable.ic_widget_resize
+                "Edit Widget", "Rename" -> android.R.drawable.ic_menu_edit
+                else -> if (label.startsWith("Remove")) R.drawable.ic_uninstall else 0
+            }
+            if (icon != 0) {
+                val drawable = getDrawable(icon)?.mutate()
+                val size = Style.dp(this, 20f)
+                drawable?.setBounds(0, 0, size, size)
+                row.setCompoundDrawablesRelative(null, null, drawable, null)
+                row.compoundDrawableTintList = ColorStateList.valueOf(row.currentTextColor)
+            }
+            rows.addView(row, LinearLayout.LayoutParams(-1, -2))
+        }
+        popup.showAsDropDown(anchor, 0, Style.dp(this, 4f))
+    }
+
     private fun createEditBar() {
         editBar = Style.row(this)
-        fun addButton(text: String, label: String, action: Runnable) {
-            val button = Style.button(this, text, label, glass.surface(24), action).apply {
-                textSize = 16f
-            }
-            val at = LinearLayout.LayoutParams(0, Style.dp(this, 48f), 1f)
-            if (editBar.childCount > 0) at.marginStart = Style.dp(this, 8f)
-            editBar.addView(button, at)
+        val edit = Style.button(this, "Edit", "Edit", glass.surface(24)) {
+            showEditMenu(
+                editBar.getChildAt(0),
+                linkedMapOf(
+                    "Add Widget" to ::newWidget,
+                    "Customize" to ::appearance,
+                    "Launcher Settings" to ::settings
+                )
+            )
         }
-        addButton("+ Widget", "Add widget") { newWidget() }
-        addButton("Settings", "Launcher settings") { settings() }
-        addButton("Done", "Done editing") { setEditing(false) }
+        val done = Style.button(this, "Done", "Done editing", glass.surface(24)) {
+            setEditing(false)
+        }
+        for (button in listOf(edit, done)) {
+            button.textSize = 16f
+            button.setPadding(Style.dp(this, 18f), 0, Style.dp(this, 18f), 0)
+            if (button === done) editBar.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+            editBar.addView(button, LinearLayout.LayoutParams(-2, Style.dp(this, 44f)))
+        }
         val bar = FrameLayout.LayoutParams(-1, Style.dp(this, 56f), Gravity.TOP)
         bar.setMargins(Style.dp(this, 12f), Style.dp(this, 4f), Style.dp(this, 12f), 0)
         root.addView(editBar, bar)
@@ -1933,7 +1981,7 @@ internal class HomeActivity : Activity() {
                 "Liquid Glass",
                 "Use as home",
                 "Choose another launcher",
-                if (rotation.configured()) "Wallpaper rotation" else "Set up glass wallpaper",
+                "Wallpaper",
                 "Hidden apps",
                 "Dock size",
                 "Export settings",
@@ -2172,54 +2220,51 @@ internal class HomeActivity : Activity() {
     }
 
     fun rotationSettings() {
-        val status =
-            if (rotation.configured()) {
-                (if (rotation.enabled()) "Rotating every 30 minutes." else "Rotation paused.")
-            } else {
-                "Choose a folder once to rotate your home wallpaper every 30 minutes."
-            }
-        val error = rotation.prefs.getString("error", "").orEmpty()
-        val lensStatus =
-            when {
-                glass.hasBackdrop() -> "Lens active · wallpaper image loaded."
-                rotation.configured() -> "Lens waiting for the saved wallpaper image."
-                else -> "Lens off · no wallpaper folder selected."
-            }
-        val message = buildString {
-            append(status).append('\n').append(lensStatus)
-            append("\n\nImages directly in the folder are used. ")
-            append(
-                "Home wallpaper and glass share the same image. Lock-screen wallpaper is " +
-                    "not targeted. "
-            )
-            append("Android may delay background changes; home catches up when opened.")
-            if (error.isNotEmpty()) append("\n\n").append(error)
+        val body = Style.col(this)
+        val inset = Style.dp(this, 24f)
+        body.setPadding(inset, 0, inset, 0)
+        val toggle = android.widget.Switch(this).apply {
+            text = "Rotate every 30 minutes"
+            setTextColor(Style.ink(context, Style.INK))
+            minHeight = Style.dp(this@HomeActivity, 48f)
+            isChecked = this@HomeActivity.rotation.enabled()
         }
-        val builder =
-            Glass.Builder(this)
-                .setTitle("Wallpaper rotation")
-                .setMessage(message)
-                .setPositiveButton(
-                    if (rotation.configured()) "Choose another folder" else "Choose folder"
-                ) { d: DialogInterface?, n: Int ->
+        body.addView(toggle)
+        val dialog = Glass.Builder(this)
+            .setTitle("Wallpaper")
+            .setView(body)
+            .setPositiveButton(if (toggle.isChecked) "Choose folder" else "Choose photo") { _, _ ->
+                if (toggle.isChecked) {
                     chooseWallpaperFolder()
-                }
-                .setNegativeButton("Close", null)
-        if (rotation.configured()) {
-            builder.setNeutralButton(if (rotation.enabled()) "Pause" else "Resume") {
-                    d: DialogInterface?,
-                    n: Int
-                ->
-                if (rotation.enabled()) {
-                    rotation.pause()
-                    main.removeCallbacks(rotationTick)
                 } else {
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("image/*")
+                    try {
+                        startActivityForResult(intent, WallpaperRotation.REQUEST_IMAGE)
+                    } catch (e: ActivityNotFoundException) {
+                        Style.toast(this, "The Android image picker is unavailable")
+                    }
+                }
+            }
+            .setNegativeButton("Done", null)
+            .show()
+        toggle.setOnCheckedChangeListener { _, checked ->
+            if (checked && !rotation.configured()) {
+                dialog.dismiss()
+                chooseWallpaperFolder()
+            } else {
+                if (checked) {
                     rotation.resume()
                     requestRotation()
+                } else {
+                    rotation.pause()
+                    main.removeCallbacks(rotationTick)
                 }
+                dialog.getButton(DialogInterface.BUTTON_POSITIVE).text =
+                    if (checked) "Choose folder" else "Choose photo"
             }
         }
-        builder.show()
     }
 
     fun appearance() {
@@ -2429,7 +2474,7 @@ internal class HomeActivity : Activity() {
         started = true
         closeWallpaperGate()
         rotation.prefs.registerOnSharedPreferenceChangeListener(rotationChanged)
-        if (currentWallpaper == null && rotation.configured()) {
+        if (currentWallpaper == null && rotation.hasImage()) {
             val size = wallpaperSize()
             rotation.restore(size[0], size[1]) { result: WallpaperRotation.Result ->
                 if (started && currentWallpaper == null && result.frame != null) {
@@ -2457,7 +2502,6 @@ internal class HomeActivity : Activity() {
         syncWidgetVisibility()
         glassDock!!.prepareReturn()
         positionDock()
-        root.post { this.showGlassSetup() }
         returnDiagnostics!!.leave("resume", diagnosticBegan)
     }
 
@@ -2484,32 +2528,7 @@ internal class HomeActivity : Activity() {
             if (focused) armWallpaperGate() else closeWallpaperGate()
         }
         if (::pages.isInitialized) syncWidgetVisibility()
-        if (focused && ::root.isInitialized) root.post { this.showGlassSetup() }
         returnDiagnostics?.focus(focused, diagnosticBegan)
-    }
-
-    private fun showGlassSetup() {
-        if (
-            !started ||
-            rotation.configured() ||
-            rotation.prefs.getInt("setupShownVersion", 0) >= 6 ||
-            !hasWindowFocus()
-        ) {
-            return
-        }
-        rotation.prefs.edit().putInt("setupShownVersion", 6).apply()
-        Glass.Builder(this)
-            .setTitle("Set up glass wallpaper")
-            .setMessage(
-                "Choose your wallpaper folder once. Butler will rotate its images every 30 " +
-                    "minutes and use the same image for the glass lens. Until setup, the dock " +
-                    "uses a translucent material without refraction."
-            )
-            .setPositiveButton("Choose folder") { d: DialogInterface?, n: Int ->
-                chooseWallpaperFolder()
-            }
-            .setNegativeButton("Not now", null)
-            .show()
     }
 
     override fun onStop() {
@@ -2593,6 +2612,17 @@ internal class HomeActivity : Activity() {
     override fun onActivityResult(q: Int, r: Int, d: Intent?) {
         super.onActivityResult(q, r, d)
         if (SettingsDocuments.result(this, q, r, d)) return
+        if (q == WallpaperRotation.REQUEST_IMAGE) {
+            val image = d?.data
+            if (r == RESULT_OK && image != null) {
+                val size = wallpaperSize()
+                rotation.chooseImage(image, size[0], size[1]) { result ->
+                    applyRotation(result)
+                    if (result.error != null) Style.toast(this, result.error)
+                }
+            }
+            return
+        }
         if (q == WallpaperRotation.REQUEST_FOLDER) {
             if (r == RESULT_OK && d != null) {
                 val size = wallpaperSize()

@@ -14,13 +14,13 @@ The gold ring in each demo marks where the screen is being touched. Swipe left t
 
 ## Stack two widgets and move them together
 
-Swipe right to the widget page. Hold an empty spot to edit, then use **+ Widget** to add a widget. Drag one widget onto another to stack them. Move the stack as a unit, tap **Done**, and swipe up or down inside it to switch widgets.
+Swipe right to the widget page. Hold an empty spot to edit, then use **Edit → Add Widget** to add a widget. Drag one widget onto another to stack them. Move the stack as a unit, tap **Done**, and swipe up or down inside it to switch widgets. Dots along the right edge briefly show your position. Hold a widget or stack for its editing options.
 
 ![A digital clock is dragged onto an analog clock. The pair moves to a new position, then a vertical swipe switches between the clock faces.](docs/images/widget-stack.gif)
 
 ## Tune Liquid Glass
 
-Hold an empty spot on Home and open **Settings → Liquid Glass**. One slider changes the dock, drawer, search field, folders, menus and edit controls together. Android’s Light and Dark modes switch the glass between a pale tint and charcoal, even while a menu is open. Both have a lightly frosted center and soft highlights toward the upper left and lower right. Follow the slider from the default through clear and fully tinted, then back again. The close-up underneath shows the same dock on Home at sampled settings along the way. On Android 13 and up, choosing a wallpaper folder also lets the glass refract the image behind it.
+Hold an empty spot on Home and open **Settings → Liquid Glass**. One slider changes the dock, drawer, search field, folders, menus and edit controls together. Android’s Light and Dark modes switch the glass between a pale tint and charcoal, even while a menu is open. Both have a lightly frosted center and soft highlights toward the upper left and lower right. Follow the slider from the default through clear and fully tinted, then back again. The close-up underneath shows the same dock on Home at sampled settings along the way. On Android 13 and up, choosing a wallpaper also lets the glass refract the image behind it.
 
 ![Close-up of the Clear–Tinted slider and the matching dock. The wallpaper shows through the clear dock, then darkens behind the icons as tint increases.](docs/images/liquid-glass-dock.gif)
 
@@ -32,9 +32,9 @@ Hold an empty spot on Home and open **Settings → Liquid Glass**. One slider ch
 
 Hold an app in the drawer to drag it. Release your finger over **Cancel** to return immediately to your place in the drawer. Drop the app on **Uninstall** to open Android’s confirmation.
 
-The dock starts empty. Hold an app in the drawer to place it on Home or in the dock. Drop one app onto another to make a folder. Hold an empty spot on either Home or the widget page for **+ Widget**, **Settings**, and **Done**. Adding a widget places it on the page you’re editing. In edit mode, drag a widget’s bottom-right corner to resize it.
+The dock starts empty. Hold an app in the drawer to place it on Home or in the dock. Drop one app onto another to make a folder. Hold an empty spot on either Home or the widget page to enter edit mode. Tap **Edit** for **Add Widget**, **Customize**, or **Launcher Settings**, and tap **Done** to finish. Adding a widget places it on the page you’re editing. In edit mode, drag a widget’s bottom-right corner to resize it.
 
-Choose **Settings → Set up glass wallpaper** and select a local folder to change the background every 30 minutes. Once the folder is set up, the menu item is called **Wallpaper rotation**. Use **Export settings** and **Import settings** in the same menu to transfer a layout. After a fresh install, tap restored widgets to reconnect them and grant access to the wallpaper folder again if prompted.
+Open **Settings → Wallpaper → Choose photo** to use a single image. To cycle through a folder instead, turn on **Rotate every 30 minutes**. Turn it off to keep the current image or choose another photo. Use **Export settings** and **Import settings** in the same menu to transfer a layout. After a fresh install, tap restored widgets to reconnect them and grant access to the wallpaper folder again if prompted.
 
 ## Development and credits
 

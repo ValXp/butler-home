@@ -59,7 +59,11 @@ class WidgetEditingInstrumentation : Instrumentation() {
                 .filter { it.isShown }
             fun add() {
                 onMain {
-                    visibleViews().first { it.contentDescription == "Add widget" }.performClick()
+                    visibleViews().first { it.contentDescription == "Edit" }.performClick()
+                }
+                settle()
+                onMain {
+                    visibleViews().first { it.contentDescription == "Add Widget" }.performClick()
                 }
                 settle()
             }
@@ -125,7 +129,6 @@ class WidgetEditingInstrumentation : Instrumentation() {
             }
             val handle = tile(2).getChildAt(tile(2).childCount - 1)
             fun capture(name: String) {
-                uiAutomation.waitForIdle(400, 5000)
                 val bitmap = uiAutomation.takeScreenshot()
                 java.io.File(
                     targetContext.getExternalFilesDir(null),
@@ -157,6 +160,37 @@ class WidgetEditingInstrumentation : Instrumentation() {
             drag(middle(tile(1)), middle(tile(0)), true)
             val stack = store.stacks.single()
             check(stack.ids == listOf(ids[1], ids[0], ids[2]))
+            onMain { home.setEditing(false) }
+            settle()
+            capture("stack-idle")
+            val center = middle(tile(0))
+            val previous = stack.selected
+            drag(center, Point(center.x, center.y - tile(0).height / 2), false)
+            SystemClock.sleep(330)
+            check(previous != stack.selected) { "Swipe did not change the selected widget" }
+            capture("stack-dots")
+            SystemClock.sleep(700)
+            capture("stack-settled")
+            drag(center, center, true)
+            check(visibleViews().any { it.contentDescription == "Edit Stack" })
+            capture("stack-menu")
+            onMain {
+                visibleViews().first { it.contentDescription == "Edit Home Screen" }.performClick()
+            }
+            settle()
+            onMain { visibleViews().first { it.contentDescription == "Edit" }.performClick() }
+            settle()
+            check(
+                listOf("Add Widget", "Customize", "Launcher Settings").all { name ->
+                    visibleViews().any { it.contentDescription == name }
+                }
+            )
+            uiAutomation.waitForIdle(350, 3000)
+            capture("home-edit-menu")
+            uiAutomation.performGlobalAction(
+                android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK
+            )
+            settle()
             onMain { home.widgets.openMemberEditor(stack) }
             settle()
             val editor = tile(0)
