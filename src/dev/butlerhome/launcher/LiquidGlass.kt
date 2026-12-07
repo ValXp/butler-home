@@ -99,14 +99,14 @@ internal class LiquidGlass(context: Context, radius: Int) : Drawable() {
                 null,
                 Shader.TileMode.CLAMP
             )
-        // Continuous 360-degree diagonal specular rim matching the AGSL shader.
+        // Subtle 360-degree diagonal specular hairline matching the AGSL shader.
         rim =
             LinearGradient(
                 lens.left,
                 lens.top,
                 lens.right,
                 lens.bottom,
-                intArrayOf(0xd8ffffff.toInt(), 0x42ffffff, 0x38ffffff, 0xa8ffffff.toInt()),
+                intArrayOf(0x48ffffff, 0x16ffffff, 0x12ffffff, 0x34ffffff),
                 floatArrayOf(0f, .35f, .68f, 1f),
                 Shader.TileMode.CLAMP
             )
@@ -130,7 +130,7 @@ internal class LiquidGlass(context: Context, radius: Int) : Drawable() {
         canvas.drawRect(lens, paint)
         canvas.restore()
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = density * maxOf(1.15f, tuning[GlassControl.RIM] * 1.15f)
+        paint.strokeWidth = density * maxOf(0.75f, tuning[GlassControl.RIM] * 0.75f)
         paint.shader = rim
         canvas.drawRoundRect(lens, corner, corner, paint)
         paint.shader = null
