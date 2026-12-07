@@ -274,6 +274,7 @@ internal class HomeActivity : Activity() {
         window.navigationBarColor = Color.TRANSPARENT
         window.setDecorFitsSystemWindows(false)
         root = FrameLayout(this)
+        root.clipToPadding = false
         root.isFocusableInTouchMode = true
         root.requestFocus()
         setContentView(root)
@@ -283,6 +284,14 @@ internal class HomeActivity : Activity() {
             view.setPadding(content.left, content.top, content.right, content.bottom)
             val bars = insets.getInsets(WindowInsets.Type.systemBars())
             if (::pages.isInitialized) {
+                val tappable = insets.getInsets(WindowInsets.Type.tappableElement())
+                val gap = Math.round(resources.displayMetrics.widthPixels * .03f)
+                val extension = if (tappable.bottom == 0 && gap > 0) {
+                    (bars.bottom - gap + Style.dp(this, 1f)).coerceAtLeast(0)
+                } else {
+                    0
+                }
+                pages.gestureExtension(extension)
                 pages.keyboardInset((content.bottom - bars.bottom).coerceAtLeast(0))
             }
             systemBarShade.top = bars.top
@@ -1809,9 +1818,9 @@ internal class HomeActivity : Activity() {
     fun renderDock() {
         if (!::dock.isInitialized) return
         dock.removeAllViews()
-        val dockPaddingDp = 8f * dockSizePercent / 100f
+        val dockPaddingDp = 11f * dockSizePercent / 100f
         val availableWidthDp =
-            max(0f, resources.configuration.screenWidthDp - 2f * GlassDock.SIDE_MARGIN_DP)
+            max(0f, resources.configuration.screenWidthDp - 2f * GlassDock.sideMarginDp(this))
         val fourSlotWidthDp = max(
             GlassDock.MIN_TAP_TARGET_DP * dockSizePercent / 100f,
             (availableWidthDp - 2f * dockPaddingDp) / 4f
@@ -1893,7 +1902,7 @@ internal class HomeActivity : Activity() {
         val available =
             max(
                 0.0,
-                (pages.width - Style.dp(this, (2 * GlassDock.SIDE_MARGIN_DP).toFloat()))
+                (pages.width - Style.dp(this, (2 * GlassDock.sideMarginDp(this)).toFloat()))
                     .toDouble()
             )
                 .toInt()
@@ -1925,7 +1934,9 @@ internal class HomeActivity : Activity() {
                     child.layoutParams = params
                 }
             }
-            width = min(available.toDouble(), (count * slot + padding).toDouble()).toInt()
+            width = minOf(available, count * slot + padding)
+            // Keep the remainder from integer slot division at the edge of a full dock.
+            if (available - width < count) width = available
         }
         glassDock!!.position(started && dockHasContent && width > 0, width, dockHeight)
     }

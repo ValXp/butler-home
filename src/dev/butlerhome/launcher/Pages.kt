@@ -84,6 +84,18 @@ internal class Pages(c: Context) : ViewGroup(c) {
         changed.run()
     }
 
+    // Let the bottom of the glass enter the transparent gesture inset. The other
+    // pages keep the full system inset, including when the keyboard is visible.
+    private var dockExtension = 0
+
+    fun gestureExtension(pixels: Int) {
+        if (pixels == dockExtension) return
+        dockExtension = pixels
+        val params = layoutParams as android.widget.FrameLayout.LayoutParams
+        params.bottomMargin = -pixels
+        layoutParams = params
+    }
+
     fun keyboardInset(pixels: Int) {
         val before = drawerKeyboard
         if (pixels == 0) {
@@ -145,7 +157,7 @@ internal class Pages(c: Context) : ViewGroup(c) {
     override fun onMeasure(w: Int, h: Int) {
         super.onMeasure(w, h)
         val width = measuredWidth
-        val height = measuredHeight
+        val height = (measuredHeight - dockExtension).coerceAtLeast(0)
         // The keyboard already covers part (or all) of the reserved dock area.
         val drawerBottom = (homeBottom - keyboardInset).coerceAtLeast(0)
         // Align the panel with the former start of the lower alphabet rail.

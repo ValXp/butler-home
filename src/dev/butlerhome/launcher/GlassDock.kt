@@ -91,7 +91,7 @@ internal class GlassDock(
         if (pending) content.alpha = if (ValueAnimator.areAnimatorsEnabled()) RETURN_ALPHA else 1f
         content.visibility = if (visible) View.VISIBLE else View.INVISIBLE
         if (height != lastHeight) {
-            corner = Math.round(height * .32f)
+            corner = Math.round(height * .45f)
             content.background = activity.glass.surface(corner)
             content.invalidateOutline()
         }
@@ -135,12 +135,14 @@ internal class GlassDock(
     companion object {
         private const val RETURN_ALPHA = .65f
         const val MIN_TAP_TARGET_DP: Int = 48
-        const val SIDE_MARGIN_DP: Int = 14
         const val DEFAULT_SIZE_PERCENT: Int = 130
+
+        fun sideMarginDp(c: Context): Float =
+            min(14f, c.resources.configuration.screenWidthDp * .03f - .5f).coerceAtLeast(0f)
 
         @JvmStatic
         fun height(c: Context, percent: Int): Int {
-            val width = c.resources.configuration.screenWidthDp - 2 * SIDE_MARGIN_DP
+            val width = c.resources.configuration.screenWidthDp - 2 * sideMarginDp(c)
             val compact =
                 Math.round(
                     max(60.0, min(110.0, (width * .228f).toDouble()))

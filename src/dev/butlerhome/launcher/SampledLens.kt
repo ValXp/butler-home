@@ -71,24 +71,13 @@ internal object GlassAppearance {
         fun blend(clear: Int, tinted: Int) = (clear + (tinted - clear) * fraction).roundToInt()
         return GlassTuning { control ->
             when (control) {
-                GlassControl.FROST -> blend(14, 82)
-                GlassControl.CURVATURE -> blend(98, 52)
-                GlassControl.DEPTH -> blend(15, 11)
-                GlassControl.DISPERSION -> blend(3, 1)
-                GlassControl.ZOOM -> blend(104, 102)
+                GlassControl.FROST -> level.coerceIn(0, 100)
                 GlassControl.SHINE -> blend(98, 54)
-                GlassControl.AMBIENT -> if (dark) 22 else 26
-                GlassControl.FILL -> 94
                 GlassControl.RIM -> 2
-                GlassControl.GLOW -> 48
-                GlassControl.GLOW_WIDTH -> 5
                 GlassControl.TINT -> if (dark) blend(12, 32) else blend(12, 26)
                 GlassControl.RED -> if (dark) blend(26, 20) else 98
                 GlassControl.GREEN -> if (dark) blend(28, 22) else 99
                 GlassControl.BLUE -> if (dark) blend(32, 26) else 100
-                GlassControl.BRIGHTNESS -> if (dark) blend(101, 100) else 100
-                GlassControl.SATURATION -> if (dark) blend(114, 112) else blend(112, 108)
-                GlassControl.OPACITY -> blend(98, 100)
                 else -> control.initial
             }
         }
@@ -151,44 +140,12 @@ internal class SampledLens {
         lens.setFloatUniform("origin", x, y)
         lens.setFloatUniform("box", bounds.left, bounds.top, bounds.right, bounds.bottom)
         lens.setFloatUniform("radius", radius)
-        lens.setFloatUniform("density", density)
-        lens.setFloatUniform("curvature", tuning.fraction(GlassControl.CURVATURE) * .68f)
-        lens.setFloatUniform("frost", tuning.fraction(GlassControl.FROST))
-        lens.setFloatUniform(
-            "optics",
-            tuning[GlassControl.DEPTH].toFloat(),
-            tuning.fraction(GlassControl.DISPERSION),
-            1f + (tuning.fraction(GlassControl.ZOOM) - 1f) * .12f,
-            tuning.fraction(GlassControl.BRIGHTNESS)
-        )
-        lens.setFloatUniform("saturation", tuning.fraction(GlassControl.SATURATION))
-        lens.setFloatUniform(
-            "tint",
-            tuning.fraction(GlassControl.RED),
-            tuning.fraction(GlassControl.GREEN),
-            tuning.fraction(GlassControl.BLUE),
-            tuning.fraction(GlassControl.TINT)
-        )
-        val angle = Math.toRadians(tuning[GlassControl.ANGLE].toDouble())
-        lens.setFloatUniform(
-            "lightDirection",
-            kotlin.math.cos(angle).toFloat(),
-            kotlin.math.sin(angle).toFloat()
-        )
-        lens.setFloatUniform(
-            "light",
-            tuning.fraction(GlassControl.SHINE),
-            tuning.fraction(GlassControl.AMBIENT),
-            tuning.fraction(GlassControl.FILL),
-            tuning.fraction(GlassControl.GLOW)
-        )
-        lens.setFloatUniform(
-            "widths",
-            tuning[GlassControl.RIM] * density,
-            tuning[GlassControl.GLOW_WIDTH] * density
-        )
+        val unit = minOf(minOf(width, height) / 1179f, density / 2.5f)
+        lens.setFloatUniform("unit", unit)
+        lens.setFloatUniform("level", tuning.fraction(GlassControl.FROST))
+        lens.setFloatUniform("darkMode", if (tuning[GlassControl.RED] < 50) 1f else 0f)
         paint.alpha = alpha
-        canvas.drawRect(bounds, paint)
+        canvas.drawRect(bounds.left - 1, bounds.top - 1, bounds.right + 1, bounds.bottom + 1, paint)
         return true
     }
 
@@ -211,131 +168,84 @@ internal class SampledLens {
             uniform float2 frostScale;
             uniform float4 box;
             uniform float radius;
-            uniform float density;
-            uniform float curvature;
-            uniform float frost;
-            uniform float4 optics;
-            uniform float saturation;
-            uniform float4 tint;
-            uniform float2 lightDirection;
-            uniform float4 light;
-            uniform float2 widths;
+            uniform float unit;
+            uniform float level;
+            uniform float darkMode;
 
-            half3 wallpaper(float2 point, float amount) {
-                if (amount <= 0.15) return scene.eval(point * imageScale).rgb;
-                if (amount >= 0.80) return frostedScene.eval(point * frostScale).rgb;
-                if (amount <= 0.45) {
-                    return mix(scene.eval(point * imageScale).rgb,
-                               softScene.eval(point * softScale).rgb,
-                               half((amount - 0.15) / 0.30));
+            half3 wallpaper(float2 point) {
+                if (level < 0.005) return scene.eval(point * imageScale).rgb;
+                if (level > 0.995) return frostedScene.eval(point * frostScale).rgb;
+                half3 soft = softScene.eval(point * softScale).rgb;
+                if (level <= 0.5) {
+                    return mix(scene.eval(point * imageScale).rgb, soft, half(level * 2.0));
                 }
-                return mix(softScene.eval(point * softScale).rgb,
-                           frostedScene.eval(point * frostScale).rgb,
-                           half((amount - 0.45) / 0.35));
+                float t = (level - 0.5) * 2.0;
+                return mix(soft, frostedScene.eval(point * frostScale).rgb, half(t * t));
             }
 
             half4 main(float2 point) {
                 float2 halfSize = (box.zw - box.xy) * 0.5;
                 float2 local = point - (box.xy + halfSize);
-                float minHalf = min(halfSize.x, halfSize.y);
-                // Continuous iOS superellipse (squircle, n=2.8, R=50% H) matching iPhone 15 Pro.
-                float sqR = min(radius * 1.56, minHalf);
-                float sqExp = 2.8;
-                float2 q = abs(local) - (halfSize - sqR);
-                float2 posQ = max(q, 0.0);
-                float cornerDist = (posQ.x > 0.0 || posQ.y > 0.0)
-                    ? pow(pow(max(posQ.x, 1e-4), sqExp) + pow(max(posQ.y, 1e-4), sqExp),
-                          1.0 / sqExp)
-                    : 0.0;
-                float edge = cornerDist + min(max(q.x, q.y), 0.0) - sqR;
-                float shapeAlpha = smoothstep(0.65, -0.65, edge);
-                if (shapeAlpha <= 0.0) return half4(0.0);
+                float2 q = abs(local) - halfSize + radius;
+                float2 v = max(q, 0.0);
+                // The gradient of the continuous corner supplies both its normal and
+                // the local scale that converts the implicit contour to pixel distance.
+                float arc = pow(pow(v.x, 2.52) + pow(v.y, 2.52), 1.0 / 2.52);
+                float2 grad = arc > 0.001 ? pow(v / arc, float2(1.52))
+                    : (q.x > q.y ? float2(1, 0) : float2(0, 1));
+                float lengthGrad = max(length(grad), 0.001);
+                float d = (radius - arc - min(max(q.x, q.y), 0.0)) / lengthGrad;
+                float coverage = clamp(d + 0.5, 0.0, 1.0);
+                if (coverage <= 0.0) return half4(0.0);
+                float2 normal = sign(local) * grad / lengthGrad;
 
-                float depth = min(optics.x * density, minHalf);
-                float2 turn = abs(local) - halfSize + min(max(sqR, depth), minHalf);
-                float2 outward = min(turn.x, turn.y) > 0.0 ? sign(local) * normalize(turn)
-                    : turn.x > turn.y ? float2(sign(local.x), 0.0) : float2(0.0, sign(local.y));
+                float deep = smoothstep(0.5, 1.0, level);
+                float halfLevel = min(2.0 * level, 1.0);
+                float depth = max(0.01, min(mix(59.0, 57.5, halfLevel) * unit,
+                                            min(halfSize.x, halfSize.y) * 0.45));
+                float t = clamp(d / depth, 0.0, 1.0);
+                float bend = 3.07 * depth * pow(1.0 - pow(t, mix(0.55, 0.58, halfLevel)),
+                                               mix(1.70, 1.73, halfLevel));
+                // The refracted stripe turns through a rounder arc than the silhouette.
+                float2 turn = max(q + min(2.0 * unit, 0.02 * radius), 0.0);
+                float2 lensNormal = max(turn.x, turn.y) > 0.001
+                    ? sign(local) * normalize(pow(turn, float2(0.84))) : normal;
+                float frostedBend = min(7.0 * unit, depth * 0.12)
+                    * exp(-max(d, 0.0) / (28.0 * unit));
+                float2 samplePoint = point + origin - lensNormal * mix(bend, frostedBend, deep)
+                    - local * mix(0.004, 0.002, halfLevel) * (1.0 - deep)
+                    - float2(0.0, 0.7 * unit * (1.0 - halfLevel));
+                float3 color = float3(wallpaper(samplePoint));
 
-                float x = clamp(-edge / max(depth, 0.001), 0.0, 1.0);
-                // Strong convex optical meniscus matching iPhone 15 Pro's ~50px bezel hook.
-                float bevel = pow(1.0 - x, 1.45);
-                float2 radial = local / max(length(local), 1.0);
-                float2 lensDir = normalize(outward + radial * 0.25);
-                float pull = curvature * depth * 4.4 * bevel;
-                float2 base = point + origin + local * (1.0 / optics.z - 1.0) - lensDir * pull;
-                float2 spread = lensDir * pull * optics.y;
-                float localFrost = mix(0.0, frost, smoothstep(0.0, 0.55, x));
-                half3 color = wallpaper(base, localFrost);
-                if (dot(spread, spread) >= 0.04) {
-                    half3 a = wallpaper(base + spread, localFrost);
-                    half3 b = wallpaper(base + spread * (2.0 / 3.0), localFrost);
-                    half3 c = wallpaper(base + spread / 3.0, localFrost);
-                    half3 e = wallpaper(base - spread / 3.0, localFrost);
-                    half3 f = wallpaper(base - spread * (2.0 / 3.0), localFrost);
-                    half3 g = wallpaper(base - spread, localFrost);
-                    color = half3((3.0*a.r + 2.0*b.r + c.r) / 6.0,
-                                  (b.g + 2.0*c.g + 3.0*color.g + 2.0*e.g + f.g) / 9.0,
-                                  (e.b + 2.0*f.b + 3.0*g.b) / 6.0);
+                float luma = dot(color, float3(0.2126, 0.7152, 0.0722));
+                color = max(mix(float3(luma), color, mix(1.158, 1.146, darkMode)), 0.0);
+                color = mix(0.905, 0.830, darkMode)
+                    * pow(color, float3(mix(1.002, 1.016, darkMode)))
+                    + mix(0.126, 0.071, darkMode);
+
+                // A narrow rim and a broader reflection respond to the underlying
+                // color. On a bright field the same reflection can lower a channel.
+                float edgePixels = max(0.0, d) / unit;
+                float2 fromEnd = float2(halfSize.x - abs(local.x), local.y);
+                float reach = min(length(fromEnd) / (1.56 * min(halfSize.x, halfSize.y)), 1.0);
+                float facing = pow(reach, 1.56);
+                float line = clamp((3.72 + 1.48 * (1.0 - facing) - edgePixels) / 3.08, 0.0, 1.0);
+                float rim = 0.98 * (pow(reach, 1.13) * line
+                    + pow(reach, 2.60) * 0.47 * exp(-edgePixels / 5.93));
+                color = clamp(color, 0.0, 1.0);
+                luma = dot(color, float3(0.2126, 0.7152, 0.0722));
+                float3 reflection = mix(0.262, 0.327, darkMode)
+                    + mix(0.895, 0.456, darkMode) * color
+                    - mix(0.704, 0.766, darkMode) * luma
+                    - mix(0.971, 0.352, darkMode) * color * color
+                    + mix(0.664, 0.361, darkMode) * color * luma;
+                color += reflection * rim;
+                float grazing = (1.0 - facing) * clamp((2.02 - edgePixels) / 1.51, 0.0, 1.0);
+                if (grazing > 0.0) {
+                    float3 behind = float3(scene.eval((point + origin) * imageScale).rgb);
+                    color = mix(color, max(behind * 0.677 - 0.089, 0.0), grazing);
                 }
-
-                float bgLuma = dot(float3(color), float3(0.2126, 0.7152, 0.0722));
-                color = clamp(color * half(optics.w), 0.0, 1.0);
-                half grey = dot(color, half3(0.2126, 0.7152, 0.0722));
-                color = clamp(mix(half3(grey), color, half(saturation)), 0.0, 1.0);
-
-                float tintLuma = dot(tint.rgb, float3(0.2126, 0.7152, 0.0722));
-                float isDark = tintLuma < 0.5 ? 1.0 : 0.0;
-                float tintAlpha = clamp(tint.w, 0.0, 0.84);
-                if (isDark > 0.5) {
-                    // Luminous glass lift in Clear/Halfway + clean lifted frosted glass in Tinted.
-                    float darkMix = clamp((tintAlpha - 0.12) / 0.20, 0.0, 1.0);
-                    float darkGain = mix(0.88, 0.76, darkMix);
-                    float darkFloor = mix(0.110, 0.185, darkMix);
-                    color = clamp(color * half(darkGain) + half3(darkFloor), 0.0, 1.0);
-                    color = mix(color, half3(tint.rgb), half(tintAlpha * 0.04));
-                } else {
-                    // Soft shadow lift with preserved silver-white highlights (never clipped white)
-                    // so the bottom/right glass rim stays crisp on bright wallpapers.
-                    float lightMix = clamp((tintAlpha - 0.12) / 0.14, 0.0, 1.0);
-                    float lightGain = mix(0.79, 0.72, lightMix);
-                    float lightFloor = mix(0.155, 0.210, lightMix);
-                    color = clamp(color * half(lightGain) + half3(lightFloor), 0.0, 1.0);
-                    color = mix(color, half3(tint.rgb), half(tintAlpha * 0.12));
-                }
-
-                // Whisper-light top-to-bottom internal glass sheen matching iPhone 15 Pro.
-                float yNorm = local.y / max(halfSize.y, 1.0);
-                float sheenScale = isDark > 0.5 ? 0.018 : 0.028;
-                float bodySheen = smoothstep(0.85, -0.95, yNorm) * sheenScale;
-                color = mix(color, half3(1.0), half(bodySheen));
-
-                // 3D directional glass bevel: bright at top-left & bottom-right with soft 2-3px
-                // inner specular glow, tapering smoothly on the opposite corners.
-                float rimW = max(widths.x * 0.90, 1.65 * density);
-                float rimMask = smoothstep(-rimW, -0.15 * density, edge);
-                float glowMask = widths.y > 0.0
-                    ? pow(clamp(1.0 + edge / max(widths.y, 0.001), 0.0, 1.0), 2.0) : 0.0;
-                float facing = dot(outward, lightDirection);
-                float primary = pow(max(facing, 0.0), 1.8);
-                float secondary = pow(max(-facing, 0.0), 1.8) * light.z;
-                float lumaMod = mix(0.78, 1.22, smoothstep(0.05, 0.75, bgLuma));
-                float rimEnergy = clamp(light.y + primary * 0.95 + secondary * 0.92, 0.0, 1.0)
-                    * lumaMod;
-                float glowEnergy = (primary * 0.85 + secondary * 0.80 + light.y * 0.12)
-                    * light.w * lumaMod;
-                float rimStrength = isDark > 0.5 ? 0.76 : 0.96;
-                float glowStrength = isDark > 0.5 ? 0.28 : 0.36;
-                float spec = light.x * (rimMask * rimEnergy * rimStrength
-                                        + glowMask * glowEnergy * glowStrength);
-                color = mix(color, half3(0.98, 0.99, 1.0), half(clamp(spec, 0.0, 0.94)));
-
-                // Subtle outer edge definition in Light Mode against very bright wallpapers.
-                if (isDark < 0.5) {
-                    float outerStroke = smoothstep(-1.15 * density, 0.0, edge);
-                    float brightEdge = smoothstep(0.62, 0.94, bgLuma) * 0.18 * outerStroke;
-                    color = mix(color, half3(0.18, 0.20, 0.24), half(brightEdge));
-                }
-                return half4(color * half(shapeAlpha), half(shapeAlpha));
+                return half4(half3(clamp(color, 0.0, 1.0) * coverage), half(coverage));
             }
         """
     }
