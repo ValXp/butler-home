@@ -81,7 +81,7 @@ internal object GlassAppearance {
                 GlassControl.RIM -> 2
                 GlassControl.GLOW -> 43
                 GlassControl.GLOW_WIDTH -> 5
-                GlassControl.TINT -> if (dark) blend(20, 76) else blend(57, 84)
+                GlassControl.TINT -> if (dark) blend(20, 76) else blend(70, 90)
                 GlassControl.RED -> if (dark) 12 else 94
                 GlassControl.GREEN -> if (dark) 13 else 95
                 GlassControl.BLUE -> if (dark) 16 else 97
