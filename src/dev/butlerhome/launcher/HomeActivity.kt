@@ -804,7 +804,7 @@ internal class HomeActivity : Activity() {
     private fun drawerRow(p: Int, withIcon: Boolean, recycled: View?): View {
         val app = filtered[p]
         val row = if (recycled is DrawerRow) recycled else DrawerRow()
-        if (row.label.currentTextColor != getColor(R.color.glass_ink)) Style.refreshInk(row)
+        if (row.label.currentTextColor != Style.ink(this, Style.INK)) Style.refreshInk(row)
         val group = if (p == 0 || initial(filtered[p - 1]) != initial(app)) initial(app) else ""
         if (!TextUtils.equals(row.letter.text, group)) row.letter.text = group
         val details = text(app)

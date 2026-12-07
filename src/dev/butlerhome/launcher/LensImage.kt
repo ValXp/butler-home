@@ -8,7 +8,8 @@ internal class LensImage
 private constructor(
     @JvmField val sharp: Bitmap,
     @JvmField val soft: Bitmap,
-    @JvmField val frosted: Bitmap
+    @JvmField val frosted: Bitmap,
+    @JvmField val averageLuma: Float
 ) {
     companion object {
         @JvmStatic
@@ -20,17 +21,26 @@ private constructor(
             val pixels = IntArray(width * height)
             scaled.getPixels(pixels, 0, width, 0, 0, width, height)
 
+            var lumaSum = 0.0
+            for (color in pixels) {
+                val r = (color ushr 16) and 255
+                val g = (color ushr 8) and 255
+                val b = color and 255
+                lumaSum += 0.2126 * r + 0.7152 * g + 0.0722 * b
+            }
+            val luma = (lumaSum / (pixels.size.coerceAtLeast(1) * 255.0)).toFloat().coerceIn(0f, 1f)
+
             val scaleToScreen = density * width / screenWidth.coerceAtLeast(1)
-            val softRadius = (6 * scaleToScreen).roundToInt().coerceAtLeast(1)
+            val softRadius = (3.5f * scaleToScreen).roundToInt().coerceAtLeast(1)
             BoxBlur.blur(pixels, width, height, softRadius)
             val softBlurred = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
 
-            val deepRadius = (18 * scaleToScreen).roundToInt().coerceAtLeast(1)
+            val deepRadius = (20 * scaleToScreen).roundToInt().coerceAtLeast(1)
             BoxBlur.blur(pixels, width, height, deepRadius)
             val deepBlurred = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
 
             if (scaled !== original) scaled.recycle()
-            return LensImage(original, softBlurred, deepBlurred)
+            return LensImage(original, softBlurred, deepBlurred, luma)
         }
     }
 }

@@ -58,6 +58,7 @@ internal class Glass(private val context: Context) {
         for (reference in surfaces) {
             reference.get()?.backdrop(image, backdropW, backdropH)
         }
+        syncAdaptiveInk(null)
     }
 
     fun close() {
@@ -74,14 +75,33 @@ internal class Glass(private val context: Context) {
         level = next
         applyTuning(GlassAppearance.tuning(level, dark))
         prefs.edit().putInt(GlassAppearance.KEY, level).apply()
+        syncAdaptiveInk(null)
     }
 
     fun updateAppearance(root: View) {
         val next = Style.isDark(context)
-        if (next == dark) return
+        val themeChanged = next != dark
         dark = next
-        applyTuning(GlassAppearance.tuning(level, dark))
-        Style.refreshInk(root)
+        if (themeChanged) applyTuning(GlassAppearance.tuning(level, dark))
+        if (syncAdaptiveInk(root) || themeChanged) {
+            refreshInkTrees(root)
+        }
+    }
+
+    private fun syncAdaptiveInk(root: View?): Boolean {
+        val tintFraction = tuning.fraction(GlassControl.TINT)
+        val luma = backdrop?.averageLuma ?: 0.5f
+        val effectiveLuma = luma * (1f - tintFraction) + tintFraction
+        val preferLight = !dark && effectiveLuma < 0.46f
+        if (Style.lightInkOnClear == preferLight) return false
+        Style.lightInkOnClear = preferLight
+        refreshInkTrees(root)
+        return true
+    }
+
+    private fun refreshInkTrees(root: View?) {
+        val target = root ?: (context as? android.app.Activity)?.window?.decorView
+        if (target != null) Style.refreshInk(target)
         dialogs.removeIf { it.get() == null }
         for (dialog in dialogs) {
             dialog.get()?.let { Style.refreshInk(it) }

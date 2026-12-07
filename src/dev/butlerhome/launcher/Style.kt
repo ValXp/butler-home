@@ -15,6 +15,13 @@ internal object Style {
     const val INK = 0xfff8f8fa.toInt()
     const val MUTED = 0xffc8cbd2.toInt()
     const val ACCENT = 0xff64b5ff.toInt()
+    private const val DARK_INK = 0xff111318.toInt()
+    private const val DARK_MUTED = 0xff33363c.toInt()
+    private const val LIGHT_ACCENT = 0xff007aff.toInt()
+    private const val DARK_SHADOW = 0x88000000.toInt()
+    private const val LIGHT_SHADOW = 0x55ffffff.toInt()
+
+    @JvmField var lightInkOnClear: Boolean = false
 
     @JvmStatic
     fun dp(context: Context, value: Float) =
@@ -23,11 +30,17 @@ internal object Style {
     fun isDark(context: Context) = context.resources.configuration.uiMode and
         Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 
+    fun useLightInk(context: Context) = isDark(context) || lightInkOnClear
+
     fun ink(context: Context, color: Int): Int = when (color) {
-        INK, 0xff111318.toInt() -> context.getColor(R.color.glass_ink)
-        MUTED, 0xff33363c.toInt() -> context.getColor(R.color.glass_muted)
+        INK, DARK_INK -> if (useLightInk(context)) INK else DARK_INK
+        MUTED, DARK_MUTED -> if (useLightInk(context)) MUTED else DARK_MUTED
         else -> color
     }
+
+    fun shadow(context: Context): Int = if (useLightInk(context)) DARK_SHADOW else LIGHT_SHADOW
+
+    fun accent(context: Context): Int = if (useLightInk(context)) ACCENT else LIGHT_ACCENT
 
     fun refreshInk(view: View) {
         if (view is android.appwidget.AppWidgetHostView) return
@@ -61,14 +74,12 @@ internal object Style {
 
     fun sliderColors(slider: android.widget.SeekBar) {
         slider.thumbTintList = android.content.res.ColorStateList.valueOf(ink(slider.context, INK))
-        slider.progressTintList = android.content.res.ColorStateList.valueOf(
-            slider.context.getColor(R.color.glass_accent)
-        )
+        slider.progressTintList = android.content.res.ColorStateList.valueOf(accent(slider.context))
     }
 
     fun legible(label: TextView) {
         val density = label.resources.displayMetrics.density
-        label.setShadowLayer(2 * density, 0f, density, label.context.getColor(R.color.glass_shadow))
+        label.setShadowLayer(2 * density, 0f, density, shadow(label.context))
     }
 
     @JvmStatic

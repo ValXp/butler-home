@@ -37,11 +37,10 @@ internal class AlphabetRail(
         val x = (width - Style.dp(context, 46f)).toFloat()
         paint.textAlign = Paint.Align.CENTER
         paint.textSize = minOf(Style.dp(context, 10f).toFloat(), slot * .9f)
-        paint.setShadowLayer(density, 0f, density * .5f, context.getColor(R.color.glass_shadow))
+        paint.setShadowLayer(density, 0f, density * .5f, Style.shadow(context))
         val baseline = slot * .5f - (paint.ascent() + paint.descent()) * .5f
         for (i in LETTERS.indices) {
-            paint.color =
-                context.getColor(if (i == selected) R.color.glass_ink else R.color.glass_muted)
+            paint.color = Style.ink(context, if (i == selected) Style.INK else Style.MUTED)
             canvas.drawText(LETTERS, i, i + 1, x, baseline + i * slot, paint)
         }
     }

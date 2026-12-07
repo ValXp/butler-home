@@ -77,7 +77,7 @@ internal class LiquidGlass(context: Context, radius: Int) : Drawable() {
         )
         val surfaceScale = tuning.fraction(GlassControl.OPACITY)
         val baseAlpha = (255 * tuning.fraction(GlassControl.TINT) * surfaceScale)
-            .roundToInt().coerceIn(28, 220)
+            .roundToInt().coerceIn(8, 220)
         fun tinted(delta: Int): Int =
             ((baseAlpha + delta).coerceIn(0, 255) shl 24) or (tint and 0xffffff)
         body =
