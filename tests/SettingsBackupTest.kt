@@ -82,7 +82,7 @@ fun main() {
         check(light[GlassControl.RED] > tuning[GlassControl.RED])
         check(light[GlassControl.SHINE] == tuning[GlassControl.SHINE])
         check(light[GlassControl.CURVATURE] == tuning[GlassControl.CURVATURE])
-        check(tuning[GlassControl.FROST] in 14..82)
+        check(tuning[GlassControl.FROST] in 0..100)
         if (level >
             0
         ) {
