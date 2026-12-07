@@ -115,7 +115,8 @@ internal class SampledLens {
         screenW: Int,
         screenH: Int,
         alpha: Int,
-        tuning: GlassTuning
+        tuning: GlassTuning,
+        dock: Boolean
     ): Boolean {
         if (
             Build.VERSION.SDK_INT < 33 ||
@@ -152,13 +153,14 @@ internal class SampledLens {
         lens.setFloatUniform("box", bounds.left, bounds.top, bounds.right, bounds.bottom)
         lens.setFloatUniform("radius", radius)
         lens.setFloatUniform("density", density)
-        lens.setFloatUniform("curvature", curvature / 100f)
+        lens.setFloatUniform("curvature", curvature / 100f * if (dock) .27f else 1f)
+        lens.setFloatUniform("dock", if (dock) 1f else 0f)
         lens.setFloatUniform("frost", frost / 100f)
         lens.setFloatUniform(
             "optics",
             tuning[GlassControl.DEPTH].toFloat(),
             tuning.fraction(GlassControl.DISPERSION),
-            tuning.fraction(GlassControl.ZOOM),
+            1f + (tuning.fraction(GlassControl.ZOOM) - 1f) * if (dock) .12f else 1f,
             tuning.fraction(GlassControl.BRIGHTNESS)
         )
         lens.setFloatUniform("saturation", tuning.fraction(GlassControl.SATURATION))
@@ -211,6 +213,7 @@ internal class SampledLens {
             uniform float radius;
             uniform float density;
             uniform float curvature;
+            uniform float dock;
             uniform float frost;
             uniform float4 optics;
             uniform float saturation;
@@ -277,6 +280,11 @@ internal class SampledLens {
                 float shine = light.x * vertical * vertical
                               * mix(light.y, 1.0, max(facing, -light.z * facing))
                               * max(line * line, light.w * glow * glow);
+                if (dock > 0.5) {
+                    float along = local.x / max(halfSize.x, 1.0);
+                    float catchLight = 1.0 - smoothstep(0.0, 1.05, abs(along - outward.y * 0.56));
+                    shine *= 0.035 + 0.19 * catchLight;
+                }
                 return half4(mix(color, half3(1.0), half(shine)), 1.0);
             }
         """

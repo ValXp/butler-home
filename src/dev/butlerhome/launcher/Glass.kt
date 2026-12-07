@@ -111,10 +111,11 @@ internal class Glass(private val context: Context) {
 
     fun surface(
         radius: Int,
-        opacityControl: GlassControl = GlassControl.DOCK_OPACITY
+        opacityControl: GlassControl = GlassControl.DOCK_OPACITY,
+        dock: Boolean = false
     ): LiquidGlass {
         surfaces.removeIf { it.get() == null }
-        return LiquidGlass(context, radius, opacityControl).also {
+        return LiquidGlass(context, radius, opacityControl, dock).also {
             it.tune(tuning)
             it.material(frost, false)
             it.curvature(curvature)

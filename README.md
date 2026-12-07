@@ -20,7 +20,7 @@ Swipe right to the widget page. Hold an empty spot to edit, then use **+ Widget*
 
 ## Tune the Liquid Glass dock
 
-Hold an empty spot on Home and open **Settings → Liquid Glass**. The default has a lightly frosted center and highlights along the top and bottom edges. Follow the slider from the default through clear and fully tinted, then back again. The close-up underneath shows the same dock on Home at sampled settings along the way. On Android 13 and up, choosing a wallpaper folder also lets the dock refract the image behind it.
+Hold an empty spot on Home and open **Settings → Liquid Glass**. The default has a lightly frosted center, a faint highlight toward the upper left and another toward the lower right. Follow the slider from the default through clear and fully tinted, then back again. The close-up underneath shows the same dock on Home at sampled settings along the way. On Android 13 and up, choosing a wallpaper folder also lets the dock refract the image behind it.
 
 ![Close-up of the Clear–Tinted slider and the matching dock. The wallpaper shows through the clear dock, then darkens behind the icons as tint increases.](docs/images/liquid-glass-dock.gif)
 

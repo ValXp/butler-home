@@ -3,11 +3,14 @@ package dev.butlerhome.launcher
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.ColorFilter
+import android.graphics.ComposeShader
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
+import android.graphics.PorterDuff
 import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
@@ -21,7 +24,8 @@ import kotlin.math.roundToInt
 internal class LiquidGlass(
     context: Context,
     radius: Int,
-    private val opacityControl: GlassControl
+    private val opacityControl: GlassControl,
+    private val dock: Boolean
 ) : Drawable() {
     private val density = context.resources.displayMetrics.density
     private val baseCorner = radius * density
@@ -128,7 +132,7 @@ internal class LiquidGlass(
                 Shader.TileMode.CLAMP
             )
         val fade = (corner / lens.height()).coerceIn(0f, .5f) * .45f
-        rim =
+        val horizontalEdges =
             LinearGradient(
                 lens.left,
                 lens.top,
@@ -138,6 +142,26 @@ internal class LiquidGlass(
                 floatArrayOf(0f, fade, 1f - fade, 1f),
                 Shader.TileMode.CLAMP
             )
+        rim = if (dock) {
+            // Keep a short, quiet catch toward the upper left and lower right.
+            val direction = LinearGradient(
+                lens.left - lens.width() * .30f,
+                lens.top,
+                lens.left + lens.width() * .74f,
+                lens.top,
+                intArrayOf(0x05ffffff, 0x37ffffff, 0x05ffffff),
+                floatArrayOf(0f, .5f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            direction.setLocalMatrix(
+                Matrix().apply {
+                    setSkew(.56f * lens.width() / lens.height(), 0f, lens.left, lens.top)
+                }
+            )
+            ComposeShader(horizontalEdges, direction, PorterDuff.Mode.DST_IN)
+        } else {
+            horizontalEdges
+        }
     }
 
     var darkenForText = false
@@ -166,7 +190,7 @@ internal class LiquidGlass(
         canvas.drawRect(lens, paint)
         canvas.restore()
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = density * tuning[GlassControl.RIM]
+        paint.strokeWidth = density * tuning[GlassControl.RIM] * if (dock) .65f else 1f
         paint.shader = rim
         canvas.drawRoundRect(lens, corner, corner, paint)
         paint.shader = null
@@ -211,7 +235,8 @@ internal class LiquidGlass(
             screenW,
             screenH,
             alpha,
-            tuning
+            tuning,
+            dock
         )
 
     override fun getOutline(outline: Outline) {
