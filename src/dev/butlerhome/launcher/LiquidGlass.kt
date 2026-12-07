@@ -77,7 +77,7 @@ internal class LiquidGlass(context: Context, radius: Int) : Drawable() {
         )
         val surfaceScale = tuning.fraction(GlassControl.OPACITY)
         val baseAlpha = (255 * tuning.fraction(GlassControl.TINT) * surfaceScale)
-            .roundToInt().coerceIn(8, 220)
+            .roundToInt().coerceIn(22, 220)
         fun tinted(delta: Int): Int =
             ((baseAlpha + delta).coerceIn(0, 255) shl 24) or (tint and 0xffffff)
         body =
@@ -106,7 +106,7 @@ internal class LiquidGlass(context: Context, radius: Int) : Drawable() {
                 lens.top,
                 lens.right,
                 lens.bottom,
-                intArrayOf(0x48ffffff, 0x16ffffff, 0x12ffffff, 0x34ffffff),
+                intArrayOf(0x64f2f7ff, 0x24f2f7ff, 0x1ef2f7ff, 0x4cf2f7ff),
                 floatArrayOf(0f, .35f, .68f, 1f),
                 Shader.TileMode.CLAMP
             )
@@ -130,7 +130,7 @@ internal class LiquidGlass(context: Context, radius: Int) : Drawable() {
         canvas.drawRect(lens, paint)
         canvas.restore()
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = density * maxOf(0.75f, tuning[GlassControl.RIM] * 0.75f)
+        paint.strokeWidth = density * maxOf(1.1f, tuning[GlassControl.RIM] * 1.1f)
         paint.shader = rim
         canvas.drawRoundRect(lens, corner, corner, paint)
         paint.shader = null
