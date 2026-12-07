@@ -58,7 +58,7 @@ internal class FolderOverlay(
         scrim.setOnClickListener { close() }
         scrim.contentDescription = "Close folder"
         addView(scrim, LayoutParams(-1, -1))
-        panel.background = home.glass.dialogSurface()
+        panel.background = home.glass.surface(28)
         panel.isClickable = true
         panel.clipToOutline = true
         panel.contentDescription = "Folder grid"

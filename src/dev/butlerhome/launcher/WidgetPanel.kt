@@ -835,7 +835,7 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
 
     private fun memberEditor(s: HomeStore.Stack): View {
         val body = Style.col(activity)
-        body.setBackgroundColor(0xee242428.toInt())
+        body.background = activity.glass.surface(0)
         val rows = Style.col(activity)
         val scroll = ScrollView(activity).apply { addView(rows) }
         body.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))

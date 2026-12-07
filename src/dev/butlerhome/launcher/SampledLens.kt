@@ -37,8 +37,7 @@ internal enum class GlassControl(
     RIM("rimWidth", "Highlight line width", 1, 12, " dp"),
     GLOW("glowStrength", "Inner glow strength", 45),
     GLOW_WIDTH("glowWidth", "Inner glow width", 4, 40, " dp"),
-    DOCK_OPACITY("dockGlassOpacity", "Home and control glass opacity", 100),
-    DRAWER_OPACITY("drawerGlassOpacity", "Drawer and panel glass opacity", 63);
+    OPACITY("opacity", "Glass opacity", 100);
 
     val minimum: Int
         get() = if (this == ZOOM) 25 else 0
@@ -88,8 +87,7 @@ internal object GlassAppearance {
                 GlassControl.BLUE -> 16
                 GlassControl.BRIGHTNESS -> blend(100, 82)
                 GlassControl.SATURATION -> blend(105, 90)
-                GlassControl.DOCK_OPACITY -> blend(95, 100)
-                GlassControl.DRAWER_OPACITY -> blend(79, 94)
+                GlassControl.OPACITY -> blend(95, 100)
                 else -> control.initial
             }
         }
@@ -107,16 +105,13 @@ internal class SampledLens {
         image: LensImage?,
         bounds: RectF,
         corner: Float,
-        frost: Float,
-        curvature: Int,
         density: Float,
         x: Float,
         y: Float,
         screenW: Int,
         screenH: Int,
         alpha: Int,
-        tuning: GlassTuning,
-        dock: Boolean
+        tuning: GlassTuning
     ): Boolean {
         if (
             Build.VERSION.SDK_INT < 33 ||
@@ -153,14 +148,13 @@ internal class SampledLens {
         lens.setFloatUniform("box", bounds.left, bounds.top, bounds.right, bounds.bottom)
         lens.setFloatUniform("radius", radius)
         lens.setFloatUniform("density", density)
-        lens.setFloatUniform("curvature", curvature / 100f * if (dock) .27f else 1f)
-        lens.setFloatUniform("dock", if (dock) 1f else 0f)
-        lens.setFloatUniform("frost", frost / 100f)
+        lens.setFloatUniform("curvature", tuning.fraction(GlassControl.CURVATURE) * .27f)
+        lens.setFloatUniform("frost", tuning.fraction(GlassControl.FROST))
         lens.setFloatUniform(
             "optics",
             tuning[GlassControl.DEPTH].toFloat(),
             tuning.fraction(GlassControl.DISPERSION),
-            1f + (tuning.fraction(GlassControl.ZOOM) - 1f) * if (dock) .12f else 1f,
+            1f + (tuning.fraction(GlassControl.ZOOM) - 1f) * .12f,
             tuning.fraction(GlassControl.BRIGHTNESS)
         )
         lens.setFloatUniform("saturation", tuning.fraction(GlassControl.SATURATION))
@@ -213,7 +207,6 @@ internal class SampledLens {
             uniform float radius;
             uniform float density;
             uniform float curvature;
-            uniform float dock;
             uniform float frost;
             uniform float4 optics;
             uniform float saturation;
@@ -280,11 +273,9 @@ internal class SampledLens {
                 float shine = light.x * vertical * vertical
                               * mix(light.y, 1.0, max(facing, -light.z * facing))
                               * max(line * line, light.w * glow * glow);
-                if (dock > 0.5) {
-                    float along = local.x / max(halfSize.x, 1.0);
-                    float catchLight = 1.0 - smoothstep(0.0, 1.05, abs(along - outward.y * 0.56));
-                    shine *= 0.035 + 0.19 * catchLight;
-                }
+                float along = local.x / max(halfSize.x, 1.0);
+                float catchLight = 1.0 - smoothstep(0.0, 1.05, abs(along - outward.y * 0.56));
+                shine *= 0.035 + 0.19 * catchLight;
                 return half4(mix(color, half3(1.0), half(shine)), 1.0);
             }
         """

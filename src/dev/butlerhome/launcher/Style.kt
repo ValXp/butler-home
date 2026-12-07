@@ -55,10 +55,7 @@ internal object Style {
         parent.addView(View(context), LinearLayout.LayoutParams(1, dp(context, height.toFloat())))
     }
 
-    fun badge(context: Context) = android.graphics.drawable.GradientDrawable().apply {
-        cornerRadius = dp(context, 16f).toFloat()
-        setColor(0xdf303036.toInt())
-    }
+    fun badge(context: HomeActivity) = context.glass.surface(16)
 
     fun dropOutline(context: Context) = android.graphics.drawable.GradientDrawable().apply {
         cornerRadius = dp(context, 12f).toFloat()

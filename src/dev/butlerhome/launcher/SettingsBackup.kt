@@ -163,6 +163,10 @@ internal object SettingsBackup {
                         glass.integer(control.key, control.minimum..control.maximum)
                 }
             }
+            // Older documents included two surface opacities. Validate and discard them.
+            for (key in listOf("dockGlassOpacity", "drawerGlassOpacity")) {
+                if (glass.has(key)) glass.integer(key, 0..100)
+            }
             GlassAppearance.saved(legacy)
         }
         val wallpaper = root.getJSONObject("wallpaper")

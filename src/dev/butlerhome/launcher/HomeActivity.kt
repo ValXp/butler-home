@@ -373,15 +373,15 @@ internal class HomeActivity : Activity() {
             gravity = Gravity.CENTER
             val padding = Style.dp(context, 16f)
             setPadding(padding, 0, padding, 0)
-            background = android.graphics.drawable.StateListDrawable().apply {
+            background = glass.surface(28)
+            foreground = android.graphics.drawable.StateListDrawable().apply {
                 addState(
                     intArrayOf(android.R.attr.state_activated),
                     android.graphics.drawable.GradientDrawable().apply {
                         cornerRadius = Style.dp(context, 28f).toFloat()
-                        setColor(hover)
+                        setStroke(Style.dp(context, 3f), hover)
                     }
                 )
-                addState(intArrayOf(), glass.dialogSurface())
             }
             setOnDragListener { _, event ->
                 val item = drawerDrag
@@ -598,7 +598,7 @@ internal class HomeActivity : Activity() {
         val frame = FrameLayout(this)
         frame.setOnClickListener { v: View? -> pages.show(1, true) }
         val body = FrameLayout(this)
-        drawerGlass = glass.surface(32, GlassControl.DRAWER_OPACITY)
+        drawerGlass = glass.surface(32)
         body.background = drawerGlass
         body.clipToOutline = true
         body.isClickable = true
@@ -637,7 +637,7 @@ internal class HomeActivity : Activity() {
     private fun createDrawerSearch(): FrameLayout {
         // Keep the wallpaper lens anchored when a long query scrolls inside the field.
         val searchPill = FrameLayout(this)
-        searchGlass = glass.surface(26, GlassControl.DRAWER_OPACITY)
+        searchGlass = glass.surface(26)
         searchPill.background = searchGlass
         search = EditText(this)
         search.isSingleLine = true

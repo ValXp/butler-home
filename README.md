@@ -18,9 +18,9 @@ Swipe right to the widget page. Hold an empty spot to edit, then use **+ Widget*
 
 ![A digital clock is dragged onto an analog clock. The pair moves to a new position, then a vertical swipe switches between the clock faces.](docs/images/widget-stack.gif)
 
-## Tune the Liquid Glass dock
+## Tune Liquid Glass
 
-Hold an empty spot on Home and open **Settings → Liquid Glass**. The default has a lightly frosted center, a faint highlight toward the upper left and another toward the lower right. Follow the slider from the default through clear and fully tinted, then back again. The close-up underneath shows the same dock on Home at sampled settings along the way. On Android 13 and up, choosing a wallpaper folder also lets the dock refract the image behind it.
+Hold an empty spot on Home and open **Settings → Liquid Glass**. One slider changes the dock, drawer, search field, folders, menus and edit controls together. The default has a lightly frosted center, a faint highlight toward the upper left and another toward the lower right. Follow the slider from the default through clear and fully tinted, then back again. The close-up underneath shows the same dock on Home at sampled settings along the way. On Android 13 and up, choosing a wallpaper folder also lets the glass refract the image behind it.
 
 ![Close-up of the Clear–Tinted slider and the matching dock. The wallpaper shows through the clear dock, then darkens behind the icons as tint increases.](docs/images/liquid-glass-dock.gif)
 

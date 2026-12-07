@@ -21,12 +21,7 @@ import android.view.View
 import kotlin.math.roundToInt
 
 /** One wallpaper lens and one translucent fallback for every launcher surface. */
-internal class LiquidGlass(
-    context: Context,
-    radius: Int,
-    private val opacityControl: GlassControl,
-    private val dock: Boolean
-) : Drawable() {
+internal class LiquidGlass(context: Context, radius: Int) : Drawable() {
     private val density = context.resources.displayMetrics.density
     private val baseCorner = radius * density
     private var tuning = GlassTuning()
@@ -49,21 +44,12 @@ internal class LiquidGlass(
     private var sheen: Shader? = null
     private var rim: Shader? = null
     private var opacity = 255
-    private var frost = 55
-    private var curvature = DEFAULT_CURVATURE
-    private var blurred = false
     private var sampled: LensImage? = null
     private var screenW = 0
     private var screenH = 0
     private var previous: LensImage? = null
     private var oldRenderer: SampledLens? = null
     private var mix = 1f
-
-    fun curvature(value: Int) {
-        if (curvature == value) return
-        curvature = value
-        invalidateSelf()
-    }
 
     fun fadeFrom(old: LensImage?, progress: Float) {
         previous = old
@@ -79,17 +65,6 @@ internal class LiquidGlass(
         invalidateSelf()
     }
 
-    fun material(value: Int, hasBlur: Boolean) {
-        val amount = value.coerceIn(0, 100)
-        if (frost == amount && blurred == hasBlur) return
-        frost = amount
-        blurred = hasBlur
-        rebuild()
-        invalidateSelf()
-    }
-
-    fun frost() = frost
-
     override fun onBoundsChange(bounds: Rect) = rebuild()
 
     private fun rebuild() {
@@ -98,14 +73,13 @@ internal class LiquidGlass(
         lens.inset(density * .75f, density * .75f)
         clip.reset()
         clip.addRoundRect(lens, corner, corner, Path.Direction.CW)
-        val fraction = frost / 100f
-        val alpha = (if (blurred) 18 + 50 * fraction else 30 + 100 * fraction).roundToInt()
+        val alpha = (30 + 100 * tuning.fraction(GlassControl.FROST)).roundToInt()
         val tint = android.graphics.Color.rgb(
             (255 * tuning.fraction(GlassControl.RED)).roundToInt(),
             (255 * tuning.fraction(GlassControl.GREEN)).roundToInt(),
             (255 * tuning.fraction(GlassControl.BLUE)).roundToInt()
         )
-        val surfaceScale = tuning[opacityControl].toFloat() / opacityControl.initial
+        val surfaceScale = tuning.fraction(GlassControl.OPACITY)
         fun tinted(a: Int): Int {
             val strength = tuning.fraction(GlassControl.TINT) * 2
             val adjusted = if (strength <= 1) a * strength else a + (255 - a) * (strength - 1)
@@ -142,37 +116,25 @@ internal class LiquidGlass(
                 floatArrayOf(0f, fade, 1f - fade, 1f),
                 Shader.TileMode.CLAMP
             )
-        rim = if (dock) {
-            // Keep a short, quiet catch toward the upper left and lower right.
-            val direction = LinearGradient(
-                lens.left - lens.width() * .30f,
-                lens.top,
-                lens.left + lens.width() * .74f,
-                lens.top,
-                intArrayOf(0x05ffffff, 0x37ffffff, 0x05ffffff),
-                floatArrayOf(0f, .5f, 1f),
-                Shader.TileMode.CLAMP
-            )
-            direction.setLocalMatrix(
-                Matrix().apply {
-                    setSkew(.56f * lens.width() / lens.height(), 0f, lens.left, lens.top)
-                }
-            )
-            ComposeShader(horizontalEdges, direction, PorterDuff.Mode.DST_IN)
-        } else {
-            horizontalEdges
-        }
+        // Keep a short, quiet catch toward the upper left and lower right.
+        val direction = LinearGradient(
+            lens.left - lens.width() * .30f,
+            lens.top,
+            lens.left + lens.width() * .74f,
+            lens.top,
+            intArrayOf(0x05ffffff, 0x37ffffff, 0x05ffffff),
+            floatArrayOf(0f, .5f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        direction.setLocalMatrix(
+            Matrix().apply {
+                setSkew(.56f * lens.width() / lens.height(), 0f, lens.left, lens.top)
+            }
+        )
+        rim = ComposeShader(horizontalEdges, direction, PorterDuff.Mode.DST_IN)
     }
-
-    var darkenForText = false
-    private val contrastPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xaa101218.toInt() }
 
     override fun draw(canvas: Canvas) {
-        drawMaterial(canvas)
-        if (darkenForText) canvas.drawRoundRect(lens, corner, corner, contrastPaint)
-    }
-
-    private fun drawMaterial(canvas: Canvas) {
         if (body == null) return
         if (drawBackdrop(canvas)) return
         paint.alpha = opacity
@@ -181,7 +143,7 @@ internal class LiquidGlass(
         canvas.drawRoundRect(lens, corner, corner, paint)
         paint.alpha =
             (
-                opacity * tuning[opacityControl].toFloat() / opacityControl.initial *
+                opacity * tuning.fraction(GlassControl.OPACITY) *
                     tuning.fraction(GlassControl.SHINE)
                 ).roundToInt().coerceIn(0, 255)
         canvas.save()
@@ -190,7 +152,7 @@ internal class LiquidGlass(
         canvas.drawRect(lens, paint)
         canvas.restore()
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = density * tuning[GlassControl.RIM] * if (dock) .65f else 1f
+        paint.strokeWidth = density * tuning[GlassControl.RIM] * .65f
         paint.shader = rim
         canvas.drawRoundRect(lens, corner, corner, paint)
         paint.shader = null
@@ -206,7 +168,7 @@ internal class LiquidGlass(
         }
         if (target !is View) return false
         target.getLocationOnScreen(origin)
-        val alpha = (opacity * tuning.fraction(opacityControl)).roundToInt()
+        val alpha = (opacity * tuning.fraction(GlassControl.OPACITY)).roundToInt()
         val old = previous
         if (
             old != null && mix < 1f && canvas.isHardwareAccelerated && Build.VERSION.SDK_INT >= 33
@@ -227,16 +189,13 @@ internal class LiquidGlass(
             image,
             lens,
             corner,
-            frost.toFloat(),
-            curvature,
             density,
             origin[0].toFloat(),
             origin[1].toFloat(),
             screenW,
             screenH,
             alpha,
-            tuning,
-            dock
+            tuning
         )
 
     override fun getOutline(outline: Outline) {
@@ -256,8 +215,4 @@ internal class LiquidGlass(
 
     @Deprecated("Required by Drawable on older Android versions")
     override fun getOpacity() = PixelFormat.TRANSLUCENT
-
-    companion object {
-        const val DEFAULT_CURVATURE = 35
-    }
 }

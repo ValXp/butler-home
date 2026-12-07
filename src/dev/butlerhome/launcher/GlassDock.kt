@@ -92,7 +92,7 @@ internal class GlassDock(
         content.visibility = if (visible) View.VISIBLE else View.INVISIBLE
         if (height != lastHeight) {
             corner = Math.round(height * .42f)
-            content.background = activity.glass.surface(corner, dock = true)
+            content.background = activity.glass.surface(corner)
             content.invalidateOutline()
         }
         if (width != lastWidth || height != lastHeight) {
