@@ -14,7 +14,6 @@ import android.content.DialogInterface
 import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.drawable.InsetDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -36,7 +35,6 @@ import android.view.animation.PathInterpolator
 import android.view.animation.RotateAnimation
 import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.NumberPicker
 import android.widget.ScrollView
@@ -121,9 +119,24 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
 
     fun tile(stack: HomeStore.Stack): View {
         stack.maxHostHeightPx = 0
-        val tile = FrameLayout(activity).apply {
+        var placeControls: (() -> Unit)? = null
+        val tile = object : FrameLayout(activity) {
+            override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+                super.onLayout(changed, l, t, r, b)
+                placeControls?.invoke()
+            }
+        }.apply {
             // The provider owns the widget surface.
-            Style.pad(this, 2)
+            val inset = Style.dp(activity, 2f)
+            val extra = if (activity.editing) {
+                Style.dp(
+                    activity,
+                    WidgetCorners.BADGE_RADIUS_DP
+                )
+            } else {
+                0
+            }
+            setPadding(inset + extra, inset + extra, inset, inset)
         }
         val content = WidgetViewport(stack)
         tile.addView(content, FrameLayout.LayoutParams(-1, -1))
@@ -151,28 +164,10 @@ internal class WidgetPanel(@JvmField val activity: HomeActivity, @JvmField val s
                     }
                 }
             tile.addView(face, FrameLayout.LayoutParams(-1, -1))
-            val size = Style.dp(activity, 44f)
-            val inset = Style.dp(activity, 7f)
-            val minus = Style.button(
-                activity,
-                "−",
-                "Remove $name",
-                InsetDrawable(Style.badge(activity), inset)
-            ) { confirmRemove(stack) }
-            tile.addView(minus, FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.START))
-            val corner =
-                ImageButton(activity).apply {
-                    background = InsetDrawable(Style.badge(activity), inset)
-                    setPadding(0, 0, 0, 0)
-                    setImageResource(R.drawable.ic_widget_resize)
-                    contentDescription = "Resize $name"
-                    setOnClickListener { resize(stack) }
-                }
-            tile.addView(
-                corner,
-                FrameLayout.LayoutParams(size, size, Gravity.BOTTOM or Gravity.END)
-            )
-            resizeHandle(corner, tile, stack)
+            val controls = WidgetCorners(activity, tile, content, name) { confirmRemove(stack) }
+            placeControls = controls::place
+            controls.resize.setOnClickListener { resize(stack) }
+            resizeHandle(controls.resize, tile, stack)
             if (ValueAnimator.areAnimatorsEnabled()) {
                 val rotation =
                     RotateAnimation(

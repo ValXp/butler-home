@@ -271,6 +271,15 @@ internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGrou
 
     fun bounds(p: Placement): Rect = bounds(p.x, p.y, p.w, p.h)
 
+    private fun tileFrame(p: Placement): Rect = bounds(p).apply {
+        if (p is HomeStore.Stack && activity.editing) {
+            // Include the overhanging half of the remove badge in Android's touch dispatch.
+            val extra = Style.dp(activity, WidgetCorners.BADGE_RADIUS_DP)
+            left -= extra
+            top -= extra
+        }
+    }
+
     fun cellW(): Float = gridWidth / HomeStore.COLS.toFloat()
 
     fun cellH(): Float = max(
@@ -300,7 +309,7 @@ internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGrou
         for (i in 0..<childCount) {
             val child = getChildAt(i)
             val p = child.tag as Placement
-            val at = bounds(p)
+            val at = tileFrame(p)
             child.measure(
                 MeasureSpec.makeMeasureSpec(at.width(), MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec(at.height(), MeasureSpec.EXACTLY)
@@ -318,7 +327,7 @@ internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGrou
     override fun onLayout(ch: Boolean, l: Int, t: Int, r: Int, b: Int) {
         for (i in 0..<childCount) {
             val child = getChildAt(i)
-            val at = bounds(child.tag as Placement)
+            val at = tileFrame(child.tag as Placement)
             child.layout(at.left, at.top, at.right, at.bottom)
         }
     }
