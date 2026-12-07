@@ -1820,9 +1820,12 @@ internal class HomeActivity : Activity() {
         dockSlotWidth = preferredDockSlotWidth
         dockHeight = GlassDock.height(this, dockSizePercent)
         val compactIcon =
-            max(36.0, min(46.0, (resources.configuration.screenWidthDp * .108f).toDouble()))
+            max(40.0, min(52.0, (resources.configuration.screenWidthDp * .128f).toDouble()))
                 .toFloat()
-        dockIconSize = Style.dp(this, compactIcon * dockSizePercent / 100f)
+        dockIconSize = minOf(
+            Style.dp(this, compactIcon * dockSizePercent / 100f),
+            Style.dp(this, (dockHeight * 0.68f))
+        )
         val padding = Style.dp(this, dockPaddingDp)
         dock.setPadding(padding, 0, padding, 0)
         for (key in dockPreview ?: store.dock) {
