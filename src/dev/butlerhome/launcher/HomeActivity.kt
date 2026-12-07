@@ -333,19 +333,67 @@ internal class HomeActivity : Activity() {
     private var drawerBeforeDrag: Bundle? = null
     private var drawerDrag: DragItem? = null
 
+    fun showEditMenu(anchor: View, actions: Map<String, () -> Unit>) {
+        val rows = Style.col(this)
+        val panel = android.widget.ScrollView(this)
+        panel.addView(rows)
+        glass.stylePanel(panel, 22)
+        val popup = android.widget.PopupWindow(panel, Style.dp(this, 224f), -2, true)
+        popup.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
+        popup.isOutsideTouchable = true
+        popup.elevation = Style.dp(this, 8f).toFloat()
+        for ((label, action) in actions) {
+            val row = Style.button(this, label, label) {
+                popup.dismiss()
+                action()
+            }
+            row.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            row.textSize = 17f
+            row.setPadding(Style.dp(this, 18f), 0, Style.dp(this, 12f), 0)
+            if (label.startsWith("Remove")) row.setTextColor(0xffff453a.toInt())
+            val icon = when (label) {
+                "Edit Stack" -> R.drawable.ic_menu_stack
+                "Edit Home Screen" -> R.drawable.ic_menu_grid
+                "Add Widget" -> R.drawable.ic_menu_add
+                "Customize" -> R.drawable.ic_menu_customize
+                "Launcher Settings" -> android.R.drawable.ic_menu_preferences
+                "Resize" -> R.drawable.ic_widget_resize
+                "Edit Widget", "Rename" -> android.R.drawable.ic_menu_edit
+                else -> if (label.startsWith("Remove")) R.drawable.ic_uninstall else 0
+            }
+            if (icon != 0) {
+                val drawable = getDrawable(icon)?.mutate()
+                val size = Style.dp(this, 20f)
+                drawable?.setBounds(0, 0, size, size)
+                row.setCompoundDrawablesRelative(null, null, drawable, null)
+                row.compoundDrawableTintList = ColorStateList.valueOf(row.currentTextColor)
+            }
+            rows.addView(row, LinearLayout.LayoutParams(-1, -2))
+        }
+        popup.showAsDropDown(anchor, 0, Style.dp(this, 4f))
+    }
+
     private fun createEditBar() {
         editBar = Style.row(this)
-        fun addButton(text: String, label: String, action: Runnable) {
-            val button = Style.button(this, text, label, glass.surface(24), action).apply {
-                textSize = 16f
-            }
-            val at = LinearLayout.LayoutParams(0, Style.dp(this, 48f), 1f)
-            if (editBar.childCount > 0) at.marginStart = Style.dp(this, 8f)
-            editBar.addView(button, at)
+        val edit = Style.button(this, "Edit", "Edit", glass.surface(24)) {
+            showEditMenu(
+                editBar.getChildAt(0),
+                linkedMapOf(
+                    "Add Widget" to ::newWidget,
+                    "Customize" to ::appearance,
+                    "Launcher Settings" to ::settings
+                )
+            )
         }
-        addButton("+ Widget", "Add widget") { newWidget() }
-        addButton("Settings", "Launcher settings") { settings() }
-        addButton("Done", "Done editing") { setEditing(false) }
+        val done = Style.button(this, "Done", "Done editing", glass.surface(24)) {
+            setEditing(false)
+        }
+        for (button in listOf(edit, done)) {
+            button.textSize = 16f
+            button.setPadding(Style.dp(this, 18f), 0, Style.dp(this, 18f), 0)
+            if (button === done) editBar.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+            editBar.addView(button, LinearLayout.LayoutParams(-2, Style.dp(this, 44f)))
+        }
         val bar = FrameLayout.LayoutParams(-1, Style.dp(this, 56f), Gravity.TOP)
         bar.setMargins(Style.dp(this, 12f), Style.dp(this, 4f), Style.dp(this, 12f), 0)
         root.addView(editBar, bar)

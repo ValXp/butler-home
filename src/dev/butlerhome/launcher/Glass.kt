@@ -133,6 +133,13 @@ internal class Glass(private val context: Context) {
         }
     }
 
+    fun stylePanel(content: View, radius: Int) {
+        dialogs.removeIf { it.get() == null }
+        dialogs.add(WeakReference(content))
+        content.background = surface(radius)
+        content.clipToOutline = true
+    }
+
     fun prepare(dialog: AlertDialog) {
         dialog.create()
         val window = checkNotNull(dialog.window)
@@ -151,10 +158,7 @@ internal class Glass(private val context: Context) {
             val id = context.resources.getIdentifier(name, "id", "android")
             if (id != 0) window.findViewById<View>(id)?.background = null
         }
-        dialogs.removeIf { it.get() == null }
-        dialogs.add(WeakReference(content))
-        content.background = surface(28)
-        content.clipToOutline = true
+        stylePanel(content, 28)
         window.setDimAmount(.18f)
         if (!ValueAnimator.areAnimatorsEnabled()) window.setWindowAnimations(0)
         for (id in listOf(
