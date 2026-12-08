@@ -181,7 +181,7 @@ class WidgetEditingInstrumentation : Instrumentation() {
             onMain { visibleViews().first { it.contentDescription == "Edit" }.performClick() }
             settle()
             check(
-                listOf("Add Widget", "Customize", "Launcher Settings").all { name ->
+                listOf("Add Widget", "Launcher Settings").all { name ->
                     visibleViews().any { it.contentDescription == name }
                 }
             )

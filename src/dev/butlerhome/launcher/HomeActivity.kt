@@ -30,9 +30,11 @@ import android.graphics.ColorFilter
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.Point
+import android.graphics.Typeface
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.Drawable.ConstantState
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -365,7 +367,6 @@ internal class HomeActivity : Activity() {
                 "Edit Stack" -> R.drawable.ic_menu_stack
                 "Edit Home Screen" -> R.drawable.ic_menu_grid
                 "Add Widget" -> R.drawable.ic_menu_add
-                "Customize" -> R.drawable.ic_menu_customize
                 "Launcher Settings" -> android.R.drawable.ic_menu_preferences
                 "Resize" -> R.drawable.ic_widget_resize
                 "Edit Widget", "Rename" -> android.R.drawable.ic_menu_edit
@@ -390,7 +391,6 @@ internal class HomeActivity : Activity() {
                 editBar.getChildAt(0),
                 linkedMapOf(
                     "Add Widget" to ::newWidget,
-                    "Customize" to ::appearance,
                     "Launcher Settings" to ::settings
                 )
             )
@@ -2062,88 +2062,85 @@ internal class HomeActivity : Activity() {
     private fun settings() {
         if (settingsDialog != null) return
         val body = Style.col(this)
-        val inset = Style.dp(this, 24f)
-        body.setPadding(0, Style.dp(this, 4f), 0, Style.dp(this, 12f))
+        val outerInset = Style.dp(this, 16f)
+        val rowInset = Style.dp(this, 16f)
+        val rowPadV = Style.dp(this, 10f)
+        val lightInk = Style.useLightInk(this)
+        val groupFill = if (lightInk) 0x18ffffff else 0x42ffffff
+        val groupStroke = if (lightInk) 0x26ffffff else 0x1e000000
+        val dividerColor = if (lightInk) 0x26ffffff else 0x1c000000
+        body.setPadding(outerInset, Style.dp(this, 4f), outerInset, Style.dp(this, 12f))
         lateinit var dialog: AlertDialog
 
-        fun addItem(label: String, action: () -> Unit) {
-            val row = Style.text(this, label, 16, Style.INK).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                minHeight = Style.dp(this@HomeActivity, 48f)
-                setPadding(inset, 0, inset, 0)
+        fun addDivider(card: LinearLayout) {
+            val divider = View(this).apply { setBackgroundColor(dividerColor) }
+            card.addView(
+                divider,
+                LinearLayout.LayoutParams(-1, Style.dp(this, 0.5f).coerceAtLeast(1)).apply {
+                    marginStart = rowInset
+                }
+            )
+        }
+
+        fun addRow(card: LinearLayout, label: String, value: String? = null, action: () -> Unit) {
+            if (card.childCount > 0) addDivider(card)
+            val row = Style.row(this).apply {
+                minimumHeight = Style.dp(this@HomeActivity, 50f)
+                setPadding(rowInset, rowPadV, rowInset, rowPadV)
                 background = Style.feedback()
+                addView(
+                    Style.text(this@HomeActivity, label, 16, Style.INK),
+                    LinearLayout.LayoutParams(0, -2, 1f)
+                )
+                if (value != null) {
+                    addView(
+                        Style.text(this@HomeActivity, value, 15, Style.MUTED).apply {
+                            maxLines = 1
+                            ellipsize = TextUtils.TruncateAt.END
+                        },
+                        LinearLayout.LayoutParams(-2, -2).apply {
+                            marginStart = Style.dp(this@HomeActivity, 12f)
+                        }
+                    )
+                }
+                addView(
+                    Style.text(this@HomeActivity, "›", 19, Style.MUTED).apply {
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    },
+                    LinearLayout.LayoutParams(-2, -2).apply {
+                        marginStart = Style.dp(this@HomeActivity, 8f)
+                    }
+                )
                 setOnClickListener {
                     dialog.dismiss()
                     action()
                 }
             }
-            body.addView(row, LinearLayout.LayoutParams(-1, -2))
+            card.addView(row, LinearLayout.LayoutParams(-1, -2))
         }
 
-        addItem("Liquid Glass", ::appearance)
-        val iconPackRow = Style.row(this).apply {
-            minimumHeight = Style.dp(this@HomeActivity, 48f)
-            setPadding(inset, 0, inset, 0)
-            background = Style.feedback()
-            addView(
-                Style.text(this@HomeActivity, "Icon pack", 16, Style.INK),
-                LinearLayout.LayoutParams(0, -2, 1f)
-            )
-            addView(
-                Style.text(this@HomeActivity, iconPackSummary(), 15, Style.MUTED).apply {
-                    maxLines = 1
-                    ellipsize = TextUtils.TruncateAt.END
-                },
-                LinearLayout.LayoutParams(-2, -2).apply {
-                    marginStart = Style.dp(this@HomeActivity, 12f)
+        fun addSection(title: String, populate: (LinearLayout) -> Unit) {
+            val topGap = Style.dp(this, if (body.childCount == 0) 6f else 18f)
+            val header = Style.text(this, title.uppercase(Locale.US), 12, Style.MUTED).apply {
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                letterSpacing = 0.06f
+                setPadding(rowInset, topGap, rowInset, Style.dp(this@HomeActivity, 6f))
+            }
+            body.addView(header, LinearLayout.LayoutParams(-1, -2))
+            val card = Style.col(this).apply {
+                background = GradientDrawable().apply {
+                    cornerRadius = Style.dp(this@HomeActivity, 16f).toFloat()
+                    setColor(groupFill)
+                    setStroke(Style.dp(this@HomeActivity, 1f).coerceAtLeast(1), groupStroke)
                 }
-            )
-            setOnClickListener {
-                dialog.dismiss()
-                chooseIconPack()
+                clipToOutline = true
             }
+            populate(card)
+            body.addView(card, LinearLayout.LayoutParams(-1, -2))
         }
-        body.addView(iconPackRow, LinearLayout.LayoutParams(-1, -2))
-        addItem("Use as home", ::requestHome)
-        addItem("Choose another launcher") {
-            try {
-                startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
-            } catch (e: ActivityNotFoundException) {
-                Style.toast(this, "This setting isn't available")
-            }
-        }
-        addItem("Wallpaper", ::rotationSettings)
-        addItem("Hidden apps", ::hiddenAppsDialog)
-        addItem("Dock size", ::chooseDockSize)
-        val dockSpacingRow = Style.row(this).apply {
-            minimumHeight = Style.dp(this@HomeActivity, 48f)
-            setPadding(inset, 0, inset, 0)
-            background = Style.feedback()
-            addView(
-                Style.text(this@HomeActivity, "Dock icon spacing", 16, Style.INK),
-                LinearLayout.LayoutParams(0, -2, 1f)
-            )
-            addView(
-                Style.text(this@HomeActivity, "$dockSpacingPercent%", 15, Style.MUTED),
-                LinearLayout.LayoutParams(-2, -2).apply {
-                    marginStart = Style.dp(this@HomeActivity, 12f)
-                }
-            )
-            setOnClickListener {
-                dialog.dismiss()
-                chooseDockSpacing()
-            }
-        }
-        body.addView(dockSpacingRow, LinearLayout.LayoutParams(-1, -2))
 
         val toggle = android.widget.Switch(this).apply {
-            text = "Swipe down for notifications"
-            textSize = 16f
-            setTextColor(Style.ink(context, Style.INK))
-            Style.legible(this)
-            minHeight = Style.dp(this@HomeActivity, 48f)
-            setPadding(inset, 0, inset, 0)
-            background = Style.feedback()
+            contentDescription = "Swipe down for notifications"
             isChecked = swipeDownEnabled()
             setOnCheckedChangeListener { _, checked ->
                 if (updatingSwipeDownSwitch) return@setOnCheckedChangeListener
@@ -2164,42 +2161,64 @@ internal class HomeActivity : Activity() {
                 }
             }
         }
-        body.addView(toggle, LinearLayout.LayoutParams(-1, -2))
 
-        val swipeUpRow = Style.row(this).apply {
-            minimumHeight = Style.dp(this@HomeActivity, 48f)
-            setPadding(inset, 0, inset, 0)
-            background = Style.feedback()
-            addView(
-                Style.text(this@HomeActivity, "Swipe up app", 16, Style.INK),
-                LinearLayout.LayoutParams(0, -2, 1f)
-            )
-            addView(
-                Style.text(this@HomeActivity, swipeUpAppSummary(), 15, Style.MUTED).apply {
-                    maxLines = 1
-                    ellipsize = TextUtils.TruncateAt.END
-                },
-                LinearLayout.LayoutParams(-2, -2).apply {
-                    marginStart = Style.dp(this@HomeActivity, 12f)
+        addSection("Appearance") { card ->
+            addRow(card, "Liquid Glass", liquidGlassSummary(), ::appearance)
+            addRow(card, "Icon pack", iconPackSummary(), ::chooseIconPack)
+            addRow(card, "Wallpaper", wallpaperSummary(), ::rotationSettings)
+        }
+
+        addSection("Home & Dock") { card ->
+            addRow(card, "Dock size", "$dockSizePercent%", ::chooseDockSize)
+            addRow(card, "Dock icon spacing", "$dockSpacingPercent%", ::chooseDockSpacing)
+            addDivider(card)
+            val toggleRow = Style.row(this).apply {
+                minimumHeight = Style.dp(this@HomeActivity, 50f)
+                setPadding(rowInset, rowPadV, rowInset, rowPadV)
+                background = Style.feedback()
+                addView(
+                    Style.text(this@HomeActivity, "Swipe down for notifications", 16, Style.INK),
+                    LinearLayout.LayoutParams(0, -2, 1f)
+                )
+                addView(
+                    toggle,
+                    LinearLayout.LayoutParams(-2, -2).apply {
+                        marginStart = Style.dp(this@HomeActivity, 12f)
+                    }
+                )
+                setOnClickListener { toggle.isChecked = !toggle.isChecked }
+            }
+            card.addView(toggleRow, LinearLayout.LayoutParams(-1, -2))
+            addRow(card, "Swipe up app", swipeUpAppSummary(), ::chooseSwipeUpApp)
+        }
+
+        addSection("Apps & Widgets") { card ->
+            addRow(card, "Hidden apps", hiddenAppsSummary(), ::hiddenAppsDialog)
+            if (weatherLocation!!.needsPermission()) {
+                addRow(card, "Weather location", "Allow") {
+                    weatherLocation!!.requestFromSettings()
                 }
-            )
-            setOnClickListener {
-                dialog.dismiss()
-                chooseSwipeUpApp()
             }
         }
-        body.addView(swipeUpRow, LinearLayout.LayoutParams(-1, -2))
 
-        addItem("Export settings") { SettingsDocuments.open(this, export = true) }
-        addItem("Import settings") { SettingsDocuments.open(this, export = false) }
-        if (weatherLocation!!.needsPermission()) {
-            addItem("Weather location") { weatherLocation!!.requestFromSettings() }
+        addSection("Backup & Default Home") { card ->
+            addRow(card, "Export settings") { SettingsDocuments.open(this, export = true) }
+            addRow(card, "Import settings") { SettingsDocuments.open(this, export = false) }
+            addRow(card, "Use as home", action = ::requestHome)
+            addRow(card, "Choose another launcher") {
+                try {
+                    startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+                } catch (e: ActivityNotFoundException) {
+                    Style.toast(this, "This setting isn't available")
+                }
+            }
         }
 
         val scroll = ScrollView(this).apply { addView(body) }
         dialog = Glass.Builder(this)
-            .setTitle("Butler Home")
+            .setTitle("Launcher Settings")
             .setView(scroll)
+            .setPositiveButton("Done", null)
             .create()
         settingsDialog = dialog
         settingsSwipeDownSwitch = toggle
@@ -2208,6 +2227,24 @@ internal class HomeActivity : Activity() {
             settingsSwipeDownSwitch = null
         }
         dialog.show()
+    }
+
+    private fun liquidGlassSummary(): String = when (glass.level) {
+        0 -> "Clear"
+        100 -> "Tinted"
+        else -> "${glass.level}%"
+    }
+
+    private fun wallpaperSummary(): String = when {
+        rotation.enabled() -> "Rotating"
+        rotation.hasImage() -> "Photo"
+        else -> "System"
+    }
+
+    private fun hiddenAppsSummary(): String = when (val count = hiddenApps().size) {
+        0 -> "None"
+        1 -> "1 app"
+        else -> "$count apps"
     }
 
     fun swipeDownNotificationsActive(): Boolean =
