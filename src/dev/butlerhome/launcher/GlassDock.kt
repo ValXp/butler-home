@@ -37,6 +37,9 @@ internal class GlassDock(
         pending = activity.store.prefs.getBoolean("dockReturnPending", false)
         if (pending) content.alpha = if (ValueAnimator.areAnimatorsEnabled()) RETURN_ALPHA else 1f
         host.addView(content)
+        content.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (content.visibility == View.VISIBLE) invalidateOriginIfMoved()
+        }
         host.viewTreeObserver.addOnPreDrawListener {
             if (pending && content.visibility == View.VISIBLE && content.width > 0) returned()
             true
@@ -109,13 +112,16 @@ internal class GlassDock(
         }
         // Translation can otherwise reuse a recorded shader with its previous screen origin.
         // Page input/settling drives this invalidation; there is no idle animation loop.
-        if (visible && content.background != null) {
-            content.getLocationOnScreen(origin)
-            if (origin[0] != lastX || origin[1] != lastY) {
-                lastX = origin[0]
-                lastY = origin[1]
-                content.background.invalidateSelf()
-            }
+        if (visible) invalidateOriginIfMoved()
+    }
+
+    private fun invalidateOriginIfMoved() {
+        val background = content.background ?: return
+        content.getLocationOnScreen(origin)
+        if (origin[0] != lastX || origin[1] != lastY) {
+            lastX = origin[0]
+            lastY = origin[1]
+            background.invalidateSelf()
         }
     }
 
@@ -136,6 +142,25 @@ internal class GlassDock(
         private const val RETURN_ALPHA = .65f
         const val MIN_TAP_TARGET_DP: Int = 48
         const val DEFAULT_SIZE_PERCENT: Int = 130
+        const val MIN_ICON_GAP_DP: Float = 10f
+        const val MIN_HORIZONTAL_PADDING_DP: Float = 6f
+        private const val ICON_GAP_RATIO: Float = .25f
+
+        fun preferredSlotPx(iconSizePx: Int, minTapTargetPx: Int, minGapPx: Int): Int {
+            val gap = max(minGapPx, Math.round(iconSizePx * ICON_GAP_RATIO))
+            return max(minTapTargetPx, iconSizePx + gap)
+        }
+
+        fun horizontalPaddingPx(
+            dockHeightPx: Int,
+            iconSizePx: Int,
+            slotWidthPx: Int,
+            minPaddingPx: Int
+        ): Int {
+            val verticalInset = (dockHeightPx - iconSizePx) / 2
+            val halfGap = (slotWidthPx - iconSizePx) / 2
+            return max(minPaddingPx, verticalInset - halfGap)
+        }
 
         fun sideMarginDp(c: Context): Float =
             min(14f, c.resources.configuration.screenWidthDp * .03f - .5f).coerceAtLeast(0f)

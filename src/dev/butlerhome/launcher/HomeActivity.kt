@@ -1910,16 +1910,8 @@ internal class HomeActivity : Activity() {
     fun renderDock() {
         if (!::dock.isInitialized) return
         dock.removeAllViews()
-        val dockPaddingDp = 11f * dockSizePercent / 100f
-        val availableWidthDp =
-            max(0f, resources.configuration.screenWidthDp - 2f * GlassDock.sideMarginDp(this))
-        val fourSlotWidthDp = max(
-            GlassDock.MIN_TAP_TARGET_DP * dockSizePercent / 100f,
-            (availableWidthDp - 2f * dockPaddingDp) / 4f
-        )
-        preferredDockSlotWidth = Style.dp(this, fourSlotWidthDp)
-        dockSlotWidth = preferredDockSlotWidth
         dockHeight = GlassDock.height(this, dockSizePercent)
+        val dockHeightPx = Style.dp(this, dockHeight.toFloat())
         val compactIcon =
             max(40.0, min(58.0, (resources.configuration.screenWidthDp * .128f).toDouble()))
                 .toFloat()
@@ -1927,7 +1919,18 @@ internal class HomeActivity : Activity() {
             Style.dp(this, compactIcon * dockSizePercent / 100f),
             Style.dp(this, (dockHeight * 0.58f))
         )
-        val padding = Style.dp(this, dockPaddingDp)
+        preferredDockSlotWidth = GlassDock.preferredSlotPx(
+            dockIconSize,
+            Style.dp(this, GlassDock.MIN_TAP_TARGET_DP.toFloat()),
+            Style.dp(this, GlassDock.MIN_ICON_GAP_DP)
+        )
+        dockSlotWidth = preferredDockSlotWidth
+        val padding = GlassDock.horizontalPaddingPx(
+            dockHeightPx,
+            dockIconSize,
+            preferredDockSlotWidth,
+            Style.dp(this, GlassDock.MIN_HORIZONTAL_PADDING_DP)
+        )
         dock.setPadding(padding, 0, padding, 0)
         for (key in dockPreview ?: store.dock) {
             val app = app(key)
