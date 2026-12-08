@@ -68,6 +68,7 @@ internal object SettingsBackup {
             .put("dock", jsonArray("dock"))
             .put("dockSizePercent", values["dockSizePercent"] ?: 130)
             .put("swipeDownNotifications", values["swipeDownNotifications"] ?: false)
+            .put("swipeUpApp", values["swipeUpApp"] ?: "")
             .put("icons", jsonArray("icons"))
             .put("stacks", stacks)
             .put("hiddenApps", JSONArray(hidden))
@@ -151,6 +152,12 @@ internal object SettingsBackup {
                         root.flag("swipeDownNotifications")
                     } else {
                         false
+                    },
+                "swipeUpApp" to
+                    if (root.has("swipeUpApp")) {
+                        root.text("swipeUpApp").also { if (it.isNotEmpty()) component(it) }
+                    } else {
+                        ""
                     },
                 "asked" to root.flag("weatherLocationPromptShown")
             )

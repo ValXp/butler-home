@@ -152,6 +152,7 @@ internal class HomeActivity : Activity() {
     private var settingsSwipeDownSwitch: android.widget.Switch? = null
     private var updatingSwipeDownSwitch = false
     private var swipeDownNotifications = false
+    private var swipeUpApp = ""
     private var shadeServiceEnabled = false
     private var pendingSwipeDownEnable = false
     private var wallpaper: WallpaperManager? = null
@@ -475,6 +476,7 @@ internal class HomeActivity : Activity() {
             dockSizePercent = GlassDock.DEFAULT_SIZE_PERCENT
         }
         swipeDownNotifications = store.prefs.getBoolean(SWIPE_DOWN_NOTIFICATIONS_PREF, false)
+        swipeUpApp = store.prefs.getString(SWIPE_UP_APP_PREF, "").orEmpty()
         shadeServiceEnabled = NotificationShadeService.isEnabled(this)
         scroll.addView(dock, FrameLayout.LayoutParams(-2, -1))
         glassDock = GlassDock(this, scroll, dockLayer)
@@ -2051,6 +2053,30 @@ internal class HomeActivity : Activity() {
         }
         body.addView(toggle, LinearLayout.LayoutParams(-1, -2))
 
+        val swipeUpRow = Style.row(this).apply {
+            minimumHeight = Style.dp(this@HomeActivity, 48f)
+            setPadding(inset, 0, inset, 0)
+            background = Style.feedback()
+            addView(
+                Style.text(this@HomeActivity, "Swipe up app", 16, Style.INK),
+                LinearLayout.LayoutParams(0, -2, 1f)
+            )
+            addView(
+                Style.text(this@HomeActivity, swipeUpAppSummary(), 15, Style.MUTED).apply {
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                },
+                LinearLayout.LayoutParams(-2, -2).apply {
+                    marginStart = Style.dp(this@HomeActivity, 12f)
+                }
+            )
+            setOnClickListener {
+                dialog.dismiss()
+                chooseSwipeUpApp()
+            }
+        }
+        body.addView(swipeUpRow, LinearLayout.LayoutParams(-1, -2))
+
         addItem("Export settings") { SettingsDocuments.open(this, export = true) }
         addItem("Import settings") { SettingsDocuments.open(this, export = false) }
         if (weatherLocation!!.needsPermission()) {
@@ -2073,6 +2099,168 @@ internal class HomeActivity : Activity() {
 
     fun swipeDownNotificationsActive(): Boolean =
         swipeDownNotifications && (NotificationShadeService.isRunning() || shadeServiceEnabled)
+
+    fun swipeUpAppActive(): Boolean = swipeUpApp.isNotEmpty()
+
+    fun openSwipeUpApp() {
+        val target = swipeUpApp
+        if (target.isEmpty()) return
+        launch(resolveSwipeUpApp(target))
+    }
+
+    private fun resolveSwipeUpApp(component: String): LauncherActivityInfo? {
+        if (component.isEmpty()) return null
+        app(component)?.let { return it }
+        val pkg = ComponentName.unflattenFromString(component)?.packageName ?: return null
+        return apps.firstOrNull { it.componentName.packageName == pkg }
+    }
+
+    private fun swipeUpAppSummary(): String {
+        if (swipeUpApp.isEmpty()) return "None"
+        return resolveSwipeUpApp(swipeUpApp)?.let(::label) ?: "Unavailable"
+    }
+
+    private fun setSwipeUpApp(component: String) {
+        swipeUpApp = component
+        store.prefs.edit().putString(SWIPE_UP_APP_PREF, component).apply()
+    }
+
+    private fun chooseSwipeUpApp() {
+        val all = ArrayList(apps)
+        val shown = ArrayList<LauncherActivityInfo?>(all.size + 1)
+        val inset = Style.dp(this, 24f)
+        val body = Style.col(this).apply {
+            setPadding(0, Style.dp(this@HomeActivity, 4f), 0, 0)
+        }
+        val query = EditText(this).apply {
+            isSingleLine = true
+            textSize = 16f
+            setTextColor(Style.ink(this@HomeActivity, Style.INK))
+            setHintTextColor(Style.ink(this@HomeActivity, Style.MUTED))
+            hint = "Search apps"
+            background = null
+            Style.legible(this)
+            val padY = Style.dp(this@HomeActivity, 10f)
+            setPadding(inset, padY, inset, padY)
+        }
+        body.addView(query, LinearLayout.LayoutParams(-1, -2))
+        val divider = View(this).apply {
+            setBackgroundColor(if (Style.useLightInk(this@HomeActivity)) 0x28ffffff else 0x22000000)
+        }
+        body.addView(
+            divider,
+            LinearLayout.LayoutParams(-1, Style.dp(this, 1f)).apply {
+                marginStart = inset
+                marginEnd = inset
+            }
+        )
+        val choices = ListView(this).apply {
+            dividerHeight = 0
+            setDivider(null)
+            isVerticalScrollBarEnabled = false
+        }
+        lateinit var dialog: AlertDialog
+        val pickerAdapter = object : BaseAdapter() {
+            override fun getCount(): Int = shown.size
+
+            override fun getItem(i: Int): Any = shown[i] ?: ""
+
+            override fun getItemId(i: Int): Long = i.toLong()
+
+            override fun getView(i: Int, recycled: View?, parent: ViewGroup): View {
+                val entry = shown[i]
+                val row = Style.row(this@HomeActivity).apply {
+                    minimumHeight = Style.dp(this@HomeActivity, 48f)
+                    setPadding(
+                        inset,
+                        Style.dp(this@HomeActivity, 6f),
+                        inset,
+                        Style.dp(this@HomeActivity, 6f)
+                    )
+                    background = Style.feedback()
+                }
+                val selected = if (entry == null) {
+                    swipeUpApp.isEmpty()
+                } else {
+                    id(entry) == swipeUpApp
+                }
+                if (entry != null) {
+                    val image = ImageView(this@HomeActivity)
+                    image.setImageDrawable(icon(entry))
+                    appImages[image] = id(entry)
+                    val iconSize = Style.dp(this@HomeActivity, 32f)
+                    row.addView(
+                        image,
+                        LinearLayout.LayoutParams(iconSize, iconSize).apply {
+                            marginEnd = Style.dp(this@HomeActivity, 14f)
+                        }
+                    )
+                }
+                row.addView(
+                    Style.text(
+                        this@HomeActivity,
+                        if (entry == null) "None" else label(entry),
+                        16,
+                        Style.INK
+                    ).apply {
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                    },
+                    LinearLayout.LayoutParams(0, -2, 1f)
+                )
+                if (selected) {
+                    row.addView(
+                        Style.title(this@HomeActivity, "✓", 18).apply {
+                            setTextColor(Style.accent(this@HomeActivity))
+                        },
+                        LinearLayout.LayoutParams(-2, -2).apply {
+                            marginStart = Style.dp(this@HomeActivity, 12f)
+                        }
+                    )
+                }
+                return row
+            }
+        }
+        fun rebuild(raw: String) {
+            val needle = raw.trim().lowercase(Locale.getDefault())
+            shown.clear()
+            if (needle.isEmpty() || "none".contains(needle)) {
+                shown.add(null)
+            }
+            for (entry in all) {
+                val lower = label(entry).lowercase(Locale.getDefault())
+                if (needle.isEmpty() || lower.contains(needle)) {
+                    shown.add(entry)
+                }
+            }
+            pickerAdapter.notifyDataSetChanged()
+        }
+        rebuild("")
+        choices.adapter = pickerAdapter
+        choices.setOnItemClickListener { _, _, position, _ ->
+            val picked = shown[position]
+            setSwipeUpApp(picked?.let(::id).orEmpty())
+            dialog.dismiss()
+        }
+        query.addTextChangedListener(
+            object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence, a: Int, c: Int, n: Int) = Unit
+
+                override fun onTextChanged(s: CharSequence, a: Int, b: Int, c: Int) {
+                    rebuild(s.toString())
+                }
+
+                override fun afterTextChanged(e: Editable) = Unit
+            }
+        )
+        body.addView(choices, LinearLayout.LayoutParams(-1, -2, 1f))
+        dialog = Glass.Builder(this)
+            .setTitle("Swipe up app")
+            .setView(body)
+            .setNegativeButton("Cancel", null)
+            .create()
+        dialog.show()
+    }
 
     private fun swipeDownEnabled(): Boolean =
         swipeDownNotifications && NotificationShadeService.isEnabled(this)
@@ -2789,6 +2977,7 @@ internal class HomeActivity : Activity() {
         private const val HOME_IDLE_MS: Long = 1000
         private const val DOCK_SIZE_PREF = "dockSizePercent"
         private const val SWIPE_DOWN_NOTIFICATIONS_PREF = "swipeDownNotifications"
+        private const val SWIPE_UP_APP_PREF = "swipeUpApp"
         private val DOCK_SIZES = intArrayOf(100, 115, 130, 150, 175, 200)
         const val WALLPAPER_FADE_MS: Long = 1500
     }

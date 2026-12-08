@@ -27,7 +27,8 @@ internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGrou
     private var renderGeneration = 0
     private var blankX = 0f
     private var blankY = 0f
-    private var shadeGesture = false
+    private var verticalGesture = 0
+    private var touchInWidget = false
     private var hoverX = -1
     private var hoverY = -1
     private var overIcon = false
@@ -39,30 +40,116 @@ internal class GridSurface(val activity: HomeActivity, val page: Int) : ViewGrou
         setShadowLayer(3f, 0f, 1f, android.graphics.Color.BLACK)
     }
 
+    private fun isInWidget(x: Float, y: Float): Boolean {
+        for (i in childCount - 1 downTo 0) {
+            val child = getChildAt(i)
+            if (child.tag !is HomeStore.Stack) continue
+            if (x >= child.left && x < child.right && y >= child.top && y < child.bottom) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun detectVerticalGesture(
+        dx: Float,
+        dy: Float,
+        canSwipeDown: Boolean,
+        canSwipeUp: Boolean
+    ): Int {
+        val trigger = Style.dp(activity, 24f)
+        val absDx = abs(dx.toDouble())
+        if (canSwipeDown && dy > trigger && dy > absDx * 1.5f) return 1
+        if (canSwipeUp && -dy > trigger && -dy > absDx * 1.5f) return -1
+        return 0
+    }
+
+    override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+        val canSwipeDown = activity.swipeDownNotificationsActive()
+        val canSwipeUp = activity.swipeUpAppActive()
+        if (page == 1 && !activity.editing && (canSwipeDown || canSwipeUp)) {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    blankX = event.x
+                    blankY = event.y
+                    verticalGesture = 0
+                    touchInWidget = isInWidget(event.x, event.y)
+                }
+
+                MotionEvent.ACTION_POINTER_DOWN -> {
+                    touchInWidget = true
+                    verticalGesture = 0
+                }
+
+                MotionEvent.ACTION_MOVE -> {
+                    if (!touchInWidget && verticalGesture == 0) {
+                        val gesture = detectVerticalGesture(
+                            event.x - blankX,
+                            event.y - blankY,
+                            canSwipeDown,
+                            canSwipeUp
+                        )
+                        if (gesture != 0) {
+                            verticalGesture = gesture
+                            cancelLongPress()
+                            parent.requestDisallowInterceptTouchEvent(true)
+                            return true
+                        }
+                    }
+                }
+
+                MotionEvent.ACTION_UP,
+                MotionEvent.ACTION_CANCEL -> {
+                    verticalGesture = 0
+                    touchInWidget = false
+                }
+            }
+        }
+        return super.onInterceptTouchEvent(event)
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         // Only touches unclaimed by child widgets arrive here. Never intercept provider gestures.
-        if (page == 1 && !activity.editing && activity.swipeDownNotificationsActive()) {
+        val canSwipeDown = activity.swipeDownNotificationsActive()
+        val canSwipeUp = activity.swipeUpAppActive()
+        if (page == 1 && !activity.editing && (canSwipeDown || canSwipeUp)) {
             val action = event.actionMasked
             if (action == MotionEvent.ACTION_DOWN) {
                 blankX = event.x
                 blankY = event.y
-                shadeGesture = false
+                verticalGesture = 0
+                touchInWidget = false
             }
-            if (action == MotionEvent.ACTION_MOVE) {
-                val dx = event.x - blankX
-                val dy = event.y - blankY
-                if (dy > Style.dp(activity, 24f) && dy > abs(dx.toDouble()) * 1.5f) {
-                    shadeGesture = true
+            if (action == MotionEvent.ACTION_MOVE && verticalGesture == 0) {
+                val gesture = detectVerticalGesture(
+                    event.x - blankX,
+                    event.y - blankY,
+                    canSwipeDown,
+                    canSwipeUp
+                )
+                if (gesture != 0) {
+                    verticalGesture = gesture
                     cancelLongPress()
                     parent.requestDisallowInterceptTouchEvent(true)
                 }
             }
-            if (action == MotionEvent.ACTION_UP && shadeGesture) {
-                shadeGesture = false
-                if (event.y - blankY > Style.dp(activity, 64f)) activity.openNotifications()
+            if (action == MotionEvent.ACTION_UP && verticalGesture != 0) {
+                val gesture = verticalGesture
+                verticalGesture = 0
+                touchInWidget = false
+                val dy = event.y - blankY
+                val threshold = Style.dp(activity, 64f)
+                if (gesture > 0 && dy > threshold) {
+                    activity.openNotifications()
+                } else if (gesture < 0 && -dy > threshold) {
+                    activity.openSwipeUpApp()
+                }
                 return true
             }
-            if (action == MotionEvent.ACTION_CANCEL) shadeGesture = false
+            if (action == MotionEvent.ACTION_CANCEL) {
+                verticalGesture = 0
+                touchInWidget = false
+            }
         }
         return super.onTouchEvent(event)
     }
