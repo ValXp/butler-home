@@ -144,11 +144,13 @@ internal class HomeActivity : Activity() {
         }
     }
     private var dockSizePercent = 0
+    private var dockSpacingPercent = GlassDock.DEFAULT_SPACING_PERCENT
     private var dockHeight = 0
     private var dockIconSize = 0
     private var preferredDockSlotWidth = 0
     private var dockSlotWidth = 0
     private var appearanceDialog: AlertDialog? = null
+    private var dockSpacingDialog: AlertDialog? = null
     private var settingsDialog: AlertDialog? = null
     private var settingsSwipeDownSwitch: android.widget.Switch? = null
     private var updatingSwipeDownSwitch = false
@@ -477,6 +479,10 @@ internal class HomeActivity : Activity() {
         if (dockSizePercent !in DOCK_SIZES) {
             dockSizePercent = GlassDock.DEFAULT_SIZE_PERCENT
         }
+        dockSpacingPercent = store.prefs.getInt(
+            DOCK_SPACING_PREF,
+            GlassDock.DEFAULT_SPACING_PERCENT
+        ).coerceIn(0, 100)
         swipeDownNotifications = store.prefs.getBoolean(SWIPE_DOWN_NOTIFICATIONS_PREF, false)
         swipeUpApp = store.prefs.getString(SWIPE_UP_APP_PREF, "").orEmpty()
         iconPack = store.prefs.getString(ICON_PACK_PREF, "").orEmpty()
@@ -1907,9 +1913,7 @@ internal class HomeActivity : Activity() {
         pendingDockOrder = null
     }
 
-    fun renderDock() {
-        if (!::dock.isInitialized) return
-        dock.removeAllViews()
+    private fun updateDockMetrics() {
         dockHeight = GlassDock.height(this, dockSizePercent)
         val dockHeightPx = Style.dp(this, dockHeight.toFloat())
         val compactIcon =
@@ -1922,9 +1926,10 @@ internal class HomeActivity : Activity() {
         preferredDockSlotWidth = GlassDock.preferredSlotPx(
             dockIconSize,
             Style.dp(this, GlassDock.MIN_TAP_TARGET_DP.toFloat()),
-            Style.dp(this, GlassDock.MIN_ICON_GAP_DP)
+            Style.dp(this, GlassDock.MIN_ICON_GAP_DP),
+            Style.dp(this, GlassDock.MAX_ICON_GAP_DP),
+            dockSpacingPercent
         )
-        dockSlotWidth = preferredDockSlotWidth
         val padding = GlassDock.horizontalPaddingPx(
             dockHeightPx,
             dockIconSize,
@@ -1932,6 +1937,24 @@ internal class HomeActivity : Activity() {
             Style.dp(this, GlassDock.MIN_HORIZONTAL_PADDING_DP)
         )
         dock.setPadding(padding, 0, padding, 0)
+    }
+
+    private fun setDockSpacing(percent: Int) {
+        val next = percent.coerceIn(0, 100)
+        if (dockSpacingPercent == next) return
+        dockSpacingPercent = next
+        store.prefs.edit().putInt(DOCK_SPACING_PREF, next).apply()
+        if (!::dock.isInitialized) return
+        updateDockMetrics()
+        dockSlotWidth = -1
+        positionDock()
+    }
+
+    fun renderDock() {
+        if (!::dock.isInitialized) return
+        dock.removeAllViews()
+        updateDockMetrics()
+        dockSlotWidth = preferredDockSlotWidth
         for (key in dockPreview ?: store.dock) {
             val app = app(key)
             val folder = store.folders[key]
@@ -2092,6 +2115,26 @@ internal class HomeActivity : Activity() {
         addItem("Wallpaper", ::rotationSettings)
         addItem("Hidden apps", ::hiddenAppsDialog)
         addItem("Dock size", ::chooseDockSize)
+        val dockSpacingRow = Style.row(this).apply {
+            minimumHeight = Style.dp(this@HomeActivity, 48f)
+            setPadding(inset, 0, inset, 0)
+            background = Style.feedback()
+            addView(
+                Style.text(this@HomeActivity, "Dock icon spacing", 16, Style.INK),
+                LinearLayout.LayoutParams(0, -2, 1f)
+            )
+            addView(
+                Style.text(this@HomeActivity, "$dockSpacingPercent%", 15, Style.MUTED),
+                LinearLayout.LayoutParams(-2, -2).apply {
+                    marginStart = Style.dp(this@HomeActivity, 12f)
+                }
+            )
+            setOnClickListener {
+                dialog.dismiss()
+                chooseDockSpacing()
+            }
+        }
+        body.addView(dockSpacingRow, LinearLayout.LayoutParams(-1, -2))
 
         val toggle = android.widget.Switch(this).apply {
             text = "Swipe down for notifications"
@@ -2565,6 +2608,59 @@ internal class HomeActivity : Activity() {
             }
             .setNegativeButton("Cancel", null)
             .show()
+    }
+
+    private fun chooseDockSpacing() {
+        if (dockSpacingDialog != null) return
+        val body = Style.col(this)
+        body.setPadding(
+            Style.dp(this, 24f),
+            Style.dp(this, 8f),
+            Style.dp(this, 24f),
+            Style.dp(this, 12f)
+        )
+        val valueLabel = Style.text(this, "$dockSpacingPercent%", 15, Style.MUTED)
+        val ends = Style.row(this)
+        ends.addView(
+            Style.text(this, "Compact", 16, Style.INK),
+            LinearLayout.LayoutParams(0, -2, 1f)
+        )
+        ends.addView(valueLabel)
+        ends.addView(
+            Style.text(this, "Wide", 16, Style.INK).apply {
+                gravity = Gravity.END
+            },
+            LinearLayout.LayoutParams(0, -2, 1f)
+        )
+        body.addView(ends)
+        val slider = SeekBar(this).apply {
+            max = 100
+            progress = dockSpacingPercent
+            contentDescription = "Dock icon spacing"
+            stateDescription = "$dockSpacingPercent%"
+            Style.sliderColors(this)
+            setOnSeekBarChangeListener(object : OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
+                    setDockSpacing(progress)
+                    val text = "$progress%"
+                    valueLabel.text = text
+                    bar.stateDescription = text
+                }
+
+                override fun onStartTrackingTouch(bar: SeekBar) = Unit
+
+                override fun onStopTrackingTouch(bar: SeekBar) = Unit
+            })
+        }
+        body.addView(slider, LinearLayout.LayoutParams(-1, Style.dp(this, 48f)))
+        val dialog = Glass.Builder(this)
+            .setTitle("Dock icon spacing")
+            .setView(body)
+            .setPositiveButton("Done", null)
+            .create()
+        dockSpacingDialog = dialog
+        dialog.setOnDismissListener { dockSpacingDialog = null }
+        dialog.show()
     }
 
     private fun wallpaperSize(): IntArray {
@@ -3167,6 +3263,7 @@ internal class HomeActivity : Activity() {
     companion object {
         private const val HOME_IDLE_MS: Long = 1000
         private const val DOCK_SIZE_PREF = "dockSizePercent"
+        private const val DOCK_SPACING_PREF = "dockSpacingPercent"
         private const val SWIPE_DOWN_NOTIFICATIONS_PREF = "swipeDownNotifications"
         private const val SWIPE_UP_APP_PREF = "swipeUpApp"
         private const val ICON_PACK_PREF = "iconPack"

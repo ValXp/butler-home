@@ -13,6 +13,7 @@ fun main() {
     val layout = disk.values("layout")
     layout["dock"] = """["example.app/.Second","example.app/.First"]"""
     layout["dockSizePercent"] = 175
+    layout["dockSpacingPercent"] = 60
     layout["swipeDownNotifications"] = true
     layout["swipeUpApp"] = "example.app/.First"
     layout["iconPack"] = "example.iconpack"
@@ -51,6 +52,7 @@ fun main() {
     val original = export()
     check(JSONObject(original).getJSONObject("glass").length() == 1)
     val legacy = JSONObject(original).put("version", 1)
+    legacy.remove("dockSpacingPercent")
     legacy.remove("swipeDownNotifications")
     legacy.remove("swipeUpApp")
     legacy.remove("iconPack")
@@ -78,6 +80,7 @@ fun main() {
     val v2 = SettingsBackup.decode(legacy.toString(), settings.installId(), ids)
     check(
         v2[GlassAppearance.KEY] == 86 &&
+            v2["dockSpacingPercent"] == 25 &&
             v2["swipeDownNotifications"] == false &&
             v2["swipeUpApp"] == "" &&
             v2["iconPack"] == "" &&
@@ -171,6 +174,9 @@ fun main() {
             JSONObject(original).put("swipeUpApp", 123).toString(),
             JSONObject(original).put("iconPack", "invalid").toString(),
             JSONObject(original).put("iconPack", 123).toString(),
+            JSONObject(original).put("dockSpacingPercent", -1).toString(),
+            JSONObject(original).put("dockSpacingPercent", 101).toString(),
+            JSONObject(original).put("dockSpacingPercent", "wide").toString(),
             original + "junk",
             "{}"
         )
@@ -217,7 +223,8 @@ fun main() {
             settings.snapshot()["hidden"] == emptySet<String>() &&
             settings.snapshot()["swipeDownNotifications"] == false &&
             settings.snapshot()["swipeUpApp"] == "" &&
-            settings.snapshot()["iconPack"] == ""
+            settings.snapshot()["iconPack"] == "" &&
+            settings.snapshot()["dockSpacingPercent"] == 25
     )
     println(
         "Passed full settings round trip, replacement, invalid backups, failed write, and " +

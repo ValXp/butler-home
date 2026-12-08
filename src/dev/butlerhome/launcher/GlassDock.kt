@@ -142,12 +142,22 @@ internal class GlassDock(
         private const val RETURN_ALPHA = .65f
         const val MIN_TAP_TARGET_DP: Int = 48
         const val DEFAULT_SIZE_PERCENT: Int = 130
-        const val MIN_ICON_GAP_DP: Float = 10f
+        const val DEFAULT_SPACING_PERCENT: Int = 25
+        const val MIN_ICON_GAP_DP: Float = 4f
+        const val MAX_ICON_GAP_DP: Float = 40f
         const val MIN_HORIZONTAL_PADDING_DP: Float = 6f
-        private const val ICON_GAP_RATIO: Float = .25f
+        private const val MAX_ICON_GAP_RATIO: Float = .75f
 
-        fun preferredSlotPx(iconSizePx: Int, minTapTargetPx: Int, minGapPx: Int): Int {
-            val gap = max(minGapPx, Math.round(iconSizePx * ICON_GAP_RATIO))
+        fun preferredSlotPx(
+            iconSizePx: Int,
+            minTapTargetPx: Int,
+            minGapPx: Int,
+            maxGapFloorPx: Int,
+            spacingPercent: Int
+        ): Int {
+            val clamped = spacingPercent.coerceIn(0, 100)
+            val maxGap = max(maxGapFloorPx, Math.round(iconSizePx * MAX_ICON_GAP_RATIO))
+            val gap = minGapPx + Math.round((maxGap - minGapPx) * clamped / 100f)
             return max(minTapTargetPx, iconSizePx + gap)
         }
 

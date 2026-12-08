@@ -14,6 +14,7 @@ import org.json.JSONTokener
 internal object SettingsBackup {
     private const val FORMAT = "butler-home-settings"
     private const val INTERVAL_MINUTES = 30
+    private const val DEFAULT_DOCK_SPACING_PERCENT = 25
 
     fun write(output: OutputStream, document: String) {
         output.bufferedWriter(Charsets.UTF_8).use { it.write(document) }
@@ -74,6 +75,10 @@ internal object SettingsBackup {
             .put("installation", installation)
             .put("dock", jsonArray("dock"))
             .put("dockSizePercent", values["dockSizePercent"] ?: 130)
+            .put(
+                "dockSpacingPercent",
+                values["dockSpacingPercent"] ?: DEFAULT_DOCK_SPACING_PERCENT
+            )
             .put("swipeDownNotifications", values["swipeDownNotifications"] ?: false)
             .put("swipeUpApp", values["swipeUpApp"] ?: "")
             .put("iconPack", values["iconPack"] ?: "")
@@ -155,6 +160,12 @@ internal object SettingsBackup {
                 "dock" to JSONArray(components("dock")).toString(),
                 "hidden" to components("hiddenApps").toSet(),
                 "dockSizePercent" to root.integer("dockSizePercent", 100..200),
+                "dockSpacingPercent" to
+                    if (root.has("dockSpacingPercent")) {
+                        root.integer("dockSpacingPercent", 0..100)
+                    } else {
+                        DEFAULT_DOCK_SPACING_PERCENT
+                    },
                 "swipeDownNotifications" to
                     if (root.has("swipeDownNotifications")) {
                         root.flag("swipeDownNotifications")
