@@ -135,10 +135,14 @@ internal class FolderOverlay(
         val chunks = folder.members.chunked(9)
         for ((page, members) in chunks.withIndex()) {
             val grid = Style.col(home)
+            grid.clipChildren = false
+            grid.clipToPadding = false
             grid.setPadding(dp(13), dp(18), dp(13), dp(if (chunks.size > 1) 24 else 18))
             strip.addView(grid, LinearLayout.LayoutParams(panel.layoutParams.width, -1))
             repeat(3) { rowIndex ->
                 val row = Style.row(home)
+                row.clipChildren = false
+                row.clipToPadding = false
                 grid.addView(row, LinearLayout.LayoutParams(-1, 0, 1f))
                 repeat(3) { column ->
                     val key = members.getOrNull(rowIndex * 3 + column)
@@ -161,12 +165,18 @@ internal class FolderOverlay(
         val app = home.app(member)
         val name = app?.let(home::label) ?: member.substringBefore('/')
         val cell = Style.col(home)
+        cell.clipChildren = false
+        cell.clipToPadding = false
         cell.gravity = Gravity.CENTER
-        cell.contentDescription = name
+        cell.contentDescription = home.shortcutDescription(name, member)
         cell.tag = member
         val image = ImageView(home)
         image.setImageDrawable(app?.let(home::icon) ?: home.defaultIcon())
-        cell.addView(image, LinearLayout.LayoutParams(dp(46), dp(46)))
+        val iconSize = dp(46)
+        cell.addView(
+            home.attachNotificationBadge(image, member, iconSize, cell, name),
+            LinearLayout.LayoutParams(iconSize, iconSize)
+        )
         val label = Style.text(home, name, 12, Style.INK)
         label.gravity = Gravity.CENTER
         label.maxLines = 1

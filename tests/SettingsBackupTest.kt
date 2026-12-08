@@ -15,6 +15,7 @@ fun main() {
     layout["dockSizePercent"] = 175
     layout["dockSpacingPercent"] = 60
     layout["swipeDownNotifications"] = true
+    layout["notificationBadges"] = false
     layout["swipeUpApp"] = "example.app/.First"
     layout["iconPack"] = "example.iconpack"
     layout["icons"] =
@@ -54,6 +55,7 @@ fun main() {
     val legacy = JSONObject(original).put("version", 1)
     legacy.remove("dockSpacingPercent")
     legacy.remove("swipeDownNotifications")
+    legacy.remove("notificationBadges")
     legacy.remove("swipeUpApp")
     legacy.remove("iconPack")
     val legacyGlass = JSONObject().put("frost", 12).put("curvature", 78)
@@ -82,6 +84,7 @@ fun main() {
         v2[GlassAppearance.KEY] == 86 &&
             v2["dockSpacingPercent"] == 25 &&
             v2["swipeDownNotifications"] == false &&
+            v2["notificationBadges"] == true &&
             v2["swipeUpApp"] == "" &&
             v2["iconPack"] == "" &&
             JSONArray(v2["folders"] as String).getJSONObject(0).getString("name") == "Travel"
@@ -170,6 +173,7 @@ fun main() {
                 "\"swipeDownNotifications\": true",
                 "\"swipeDownNotifications\": \"yes\""
             ),
+            JSONObject(original).put("notificationBadges", "yes").toString(),
             JSONObject(original).put("swipeUpApp", "invalid").toString(),
             JSONObject(original).put("swipeUpApp", 123).toString(),
             JSONObject(original).put("iconPack", "invalid").toString(),
@@ -222,6 +226,7 @@ fun main() {
         settings.snapshot()["dock"] == "[]" &&
             settings.snapshot()["hidden"] == emptySet<String>() &&
             settings.snapshot()["swipeDownNotifications"] == false &&
+            settings.snapshot()["notificationBadges"] == true &&
             settings.snapshot()["swipeUpApp"] == "" &&
             settings.snapshot()["iconPack"] == "" &&
             settings.snapshot()["dockSpacingPercent"] == 25

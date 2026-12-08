@@ -156,11 +156,16 @@ internal class HomeActivity : Activity() {
     private var settingsDialog: AlertDialog? = null
     private var settingsSwipeDownSwitch: android.widget.Switch? = null
     private var updatingSwipeDownSwitch = false
+    private var settingsNotificationBadgesSwitch: android.widget.Switch? = null
+    private var updatingNotificationBadgesSwitch = false
     private var swipeDownNotifications = false
+    private var notificationBadges = true
     private var swipeUpApp = ""
     private var iconPack = ""
     private var shadeServiceEnabled = false
     private var pendingSwipeDownEnable = false
+    private var notificationListenerEnabled = false
+    private var pendingNotificationBadgesEnable = false
     private var wallpaper: WallpaperManager? = null
     private var wallpaperGeneration = 0
     private val systemBarShade = SystemBarShade()
@@ -218,6 +223,10 @@ internal class HomeActivity : Activity() {
     private val dockRasterQueued = HashMap<String, Int>()
     private var artworkEpoch: Long = 0
     private val appImages = WeakHashMap<ImageView, String>()
+    private val badgeViews = WeakHashMap<NotificationBadgeView, BadgeBinding>()
+    private val notificationsChanged: () -> Unit = { refreshNotificationBadges() }
+
+    private class BadgeBinding(val key: String, val target: View, val baseDescription: String)
 
     private class AppText(val label: String) {
         val search: String = label.lowercase(Locale.getDefault())
@@ -474,6 +483,8 @@ internal class HomeActivity : Activity() {
         scroll.setFillViewport(true)
         scroll.setPadding(0, 0, 0, 0)
         dock = Style.row(this)
+        dock.clipChildren = false
+        dock.clipToPadding = false
         dock.gravity = Gravity.CENTER_VERTICAL
         dockSizePercent = store.prefs.getInt(DOCK_SIZE_PREF, GlassDock.DEFAULT_SIZE_PERCENT)
         if (dockSizePercent !in DOCK_SIZES) {
@@ -484,9 +495,11 @@ internal class HomeActivity : Activity() {
             GlassDock.DEFAULT_SPACING_PERCENT
         ).coerceIn(0, 100)
         swipeDownNotifications = store.prefs.getBoolean(SWIPE_DOWN_NOTIFICATIONS_PREF, false)
+        notificationBadges = store.prefs.getBoolean(NOTIFICATION_BADGES_PREF, true)
         swipeUpApp = store.prefs.getString(SWIPE_UP_APP_PREF, "").orEmpty()
         iconPack = store.prefs.getString(ICON_PACK_PREF, "").orEmpty()
         shadeServiceEnabled = NotificationShadeService.isEnabled(this)
+        notificationListenerEnabled = NotificationBadgeService.isEnabled(this)
         scroll.addView(dock, FrameLayout.LayoutParams(-2, -1))
         glassDock = GlassDock(this, scroll, dockLayer)
         highRefresh = HomeRefresh(this, root, pages, list, scroll, rail, search)
@@ -1620,22 +1633,23 @@ internal class HomeActivity : Activity() {
     fun iconTile(item: HomeStore.Icon): View {
         val app = app(item.component)
         val folder = store.folders[item.component]
+        val baseDescription = folder?.name ?: if (app == null) "Unavailable app" else label(app)
         val tile = FrameLayout(this)
+        tile.clipChildren = false
+        tile.clipToPadding = false
         val center = Style.col(this)
+        center.clipChildren = false
+        center.clipToPadding = false
         center.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
         center.setPadding(0, Style.dp(this, 12f), 0, 0)
         val image = ImageView(this)
         image.setImageDrawable(if (app == null) defaultIcon() else icon(app))
         if (app != null) appImages[image] = id(app)
+        val iconSize = Style.dp(this, 27f)
+        val iconView = if (folder == null) image else folderImage(folder)
         center.addView(
-            if (folder ==
-                null
-            ) {
-                image
-            } else {
-                folderImage(folder)
-            },
-            LinearLayout.LayoutParams(Style.dp(this, 27f), Style.dp(this, 27f))
+            attachNotificationBadge(iconView, item.component, iconSize, tile, baseDescription),
+            LinearLayout.LayoutParams(iconSize, iconSize)
         )
         val label = Style.text(
             this,
@@ -1653,7 +1667,7 @@ internal class HomeActivity : Activity() {
         label.maxLines = 2
         center.addView(label, LinearLayout.LayoutParams(-1, -2))
         tile.addView(center, FrameLayout.LayoutParams(-1, -1))
-        tile.contentDescription = folder?.name ?: if (app == null) "Unavailable app" else label(app)
+        tile.contentDescription = shortcutDescription(baseDescription, item.component)
         tile.setOnClickListener { v: View? ->
             if (folder !=
                 null
@@ -1960,25 +1974,23 @@ internal class HomeActivity : Activity() {
             val folder = store.folders[key]
             if (app == null && folder == null) continue
             val name = folder?.name ?: label(checkNotNull(app))
+            val baseDescription = "Open $name"
             val item = FrameLayout(this)
+            item.clipChildren = false
+            item.clipToPadding = false
             val image = ImageView(this)
             if (app != null) {
                 image.setImageDrawable(icon(app))
                 ensureDockArtwork(app)
                 appImages[image] = key
             }
+            val iconView = if (folder == null) image else folderImage(folder)
             item.addView(
-                if (folder ==
-                    null
-                ) {
-                    image
-                } else {
-                    folderImage(folder)
-                },
+                attachNotificationBadge(iconView, key, dockIconSize, item, baseDescription),
                 FrameLayout.LayoutParams(dockIconSize, dockIconSize, Gravity.CENTER)
             )
             item.tag = key
-            item.contentDescription = "Open $name"
+            item.contentDescription = shortcutDescription(baseDescription, key)
             dock.addView(item, LinearLayout.LayoutParams(dockSlotWidth, -1))
             item.setOnClickListener {
                 if (folder !=
@@ -2162,6 +2174,32 @@ internal class HomeActivity : Activity() {
             }
         }
 
+        val badgesToggle = android.widget.Switch(this).apply {
+            contentDescription = "Notification badges"
+            isChecked = notificationBadgesEnabled()
+            setOnCheckedChangeListener { _, checked ->
+                if (updatingNotificationBadgesSwitch) return@setOnCheckedChangeListener
+                if (checked) {
+                    if (NotificationBadgeService.isEnabled(this@HomeActivity)) {
+                        notificationListenerEnabled = true
+                        setNotificationBadges(true)
+                        NotificationBadgeService.requestRefresh(this@HomeActivity)
+                        refreshNotificationBadges()
+                    } else {
+                        updatingNotificationBadgesSwitch = true
+                        isChecked = false
+                        updatingNotificationBadgesSwitch = false
+                        dialog.dismiss()
+                        showNotificationBadgesPermissionDialog()
+                    }
+                } else {
+                    pendingNotificationBadgesEnable = false
+                    setNotificationBadges(false)
+                    refreshNotificationBadges()
+                }
+            }
+        }
+
         addSection("Appearance") { card ->
             addRow(card, "Liquid Glass", liquidGlassSummary(), ::appearance)
             addRow(card, "Icon pack", iconPackSummary(), ::chooseIconPack)
@@ -2189,6 +2227,24 @@ internal class HomeActivity : Activity() {
                 setOnClickListener { toggle.isChecked = !toggle.isChecked }
             }
             card.addView(toggleRow, LinearLayout.LayoutParams(-1, -2))
+            addDivider(card)
+            val badgesRow = Style.row(this).apply {
+                minimumHeight = Style.dp(this@HomeActivity, 50f)
+                setPadding(rowInset, rowPadV, rowInset, rowPadV)
+                background = Style.feedback()
+                addView(
+                    Style.text(this@HomeActivity, "Notification badges", 16, Style.INK),
+                    LinearLayout.LayoutParams(0, -2, 1f)
+                )
+                addView(
+                    badgesToggle,
+                    LinearLayout.LayoutParams(-2, -2).apply {
+                        marginStart = Style.dp(this@HomeActivity, 12f)
+                    }
+                )
+                setOnClickListener { badgesToggle.isChecked = !badgesToggle.isChecked }
+            }
+            card.addView(badgesRow, LinearLayout.LayoutParams(-1, -2))
             addRow(card, "Swipe up app", swipeUpAppSummary(), ::chooseSwipeUpApp)
         }
 
@@ -2222,9 +2278,11 @@ internal class HomeActivity : Activity() {
             .create()
         settingsDialog = dialog
         settingsSwipeDownSwitch = toggle
+        settingsNotificationBadgesSwitch = badgesToggle
         dialog.setOnDismissListener {
             settingsDialog = null
             settingsSwipeDownSwitch = null
+            settingsNotificationBadgesSwitch = null
         }
         dialog.show()
     }
@@ -2280,6 +2338,8 @@ internal class HomeActivity : Activity() {
         return try {
             val info = packageManager.getApplicationInfo(iconPack, 0)
             packageManager.getApplicationLabel(info).toString().ifBlank { iconPack }
+        } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
+            "Unavailable"
         } catch (_: RuntimeException) {
             "Unavailable"
         }
@@ -2622,6 +2682,162 @@ internal class HomeActivity : Activity() {
         } catch (e: ActivityNotFoundException) {
             pendingSwipeDownEnable = false
             Style.toast(this, "Accessibility settings aren't available")
+        }
+    }
+
+    fun notificationBadgesActive(): Boolean = notificationBadges && notificationListenerEnabled
+
+    private fun notificationBadgesEnabled(): Boolean =
+        notificationBadges && NotificationBadgeService.isEnabled(this)
+
+    private fun notificationBadgeCount(key: String): Int {
+        if (!notificationBadgesActive()) return 0
+        return NotificationBadgeCounter.countForShortcut(
+            key,
+            store.folders,
+            NotificationBadgeService.snapshot()
+        )
+    }
+
+    fun shortcutDescription(base: String, key: String): String {
+        val count = notificationBadgeCount(key)
+        return when (count) {
+            0 -> base
+            1 -> "$base, 1 notification"
+            else -> "$base, $count notifications"
+        }
+    }
+
+    fun attachNotificationBadge(
+        iconView: View,
+        key: String,
+        iconSizePx: Int,
+        target: View,
+        baseDescription: String
+    ): FrameLayout {
+        val host = FrameLayout(this)
+        host.clipChildren = false
+        host.clipToPadding = false
+        host.addView(
+            iconView,
+            FrameLayout.LayoutParams(iconSizePx, iconSizePx, Gravity.CENTER)
+        )
+        val badge = NotificationBadgeView.attach(host, iconSizePx)
+        badge.setCount(notificationBadgeCount(key))
+        badgeViews[badge] = BadgeBinding(key, target, baseDescription)
+        return host
+    }
+
+    private fun refreshNotificationBadges() {
+        val active = notificationBadgesActive()
+        val counts = if (active) NotificationBadgeService.snapshot() else emptyMap()
+        for ((badge, binding) in badgeViews.entries) {
+            val count = if (active) {
+                NotificationBadgeCounter.countForShortcut(binding.key, store.folders, counts)
+            } else {
+                0
+            }
+            badge.setCount(count)
+            binding.target.contentDescription = when (count) {
+                0 -> binding.baseDescription
+                1 -> "${binding.baseDescription}, 1 notification"
+                else -> "${binding.baseDescription}, $count notifications"
+            }
+        }
+    }
+
+    private fun setNotificationBadges(enabled: Boolean) {
+        notificationBadges = enabled
+        store.prefs.edit().putBoolean(NOTIFICATION_BADGES_PREF, enabled).apply()
+    }
+
+    private fun refreshNotificationBadgeState() {
+        val enabled = NotificationBadgeService.isEnabled(this)
+        notificationListenerEnabled = enabled
+        if (pendingNotificationBadgesEnable) {
+            pendingNotificationBadgesEnable = false
+            if (enabled) {
+                setNotificationBadges(true)
+                Style.toast(this, "Notification badges are on")
+            }
+        }
+        val toggle = settingsNotificationBadgesSwitch
+        if (toggle != null) {
+            val live = notificationBadges && enabled
+            if (toggle.isChecked != live) {
+                updatingNotificationBadgesSwitch = true
+                toggle.isChecked = live
+                updatingNotificationBadgesSwitch = false
+            }
+        }
+        if (notificationBadgesActive()) {
+            NotificationBadgeService.requestRefresh(this)
+        }
+        refreshNotificationBadges()
+    }
+
+    private fun showNotificationBadgesPermissionDialog() {
+        val body = Style.col(this)
+        val side = Style.dp(this, 24f)
+        body.setPadding(side, Style.dp(this, 22f), side, Style.dp(this, 14f))
+        body.addView(Style.title(this, "Allow Notification Access", 18))
+        Style.gap(body, 12)
+        body.addView(
+            Style.text(
+                this,
+                "Notification badges need Android’s Notification Access permission so " +
+                    "Butler Home can count unread notifications for your apps and folders.\n\n" +
+                    "Butler Home uses this permission only to count active notifications. " +
+                    "It does not store or share notification messages.",
+                15,
+                Style.INK
+            ).apply {
+                setLineSpacing(Style.dp(this@HomeActivity, 2f).toFloat(), 1f)
+            }
+        )
+        Style.gap(body, 20)
+        lateinit var dialog: AlertDialog
+        val actions = Style.row(this)
+        val buttonPad = Style.dp(this, 12f)
+        val cancel = Style.text(this, "Cancel", 16, Style.INK).apply {
+            gravity = Gravity.CENTER
+            minHeight = Style.dp(this@HomeActivity, 48f)
+            setPadding(buttonPad, 0, buttonPad, 0)
+            background = Style.feedback()
+            setOnClickListener {
+                pendingNotificationBadgesEnable = false
+                dialog.dismiss()
+            }
+        }
+        val open = Style.title(this, "Open Settings", 16).apply {
+            setTextColor(Style.accent(this@HomeActivity))
+            gravity = Gravity.CENTER
+            minHeight = Style.dp(this@HomeActivity, 48f)
+            setPadding(buttonPad, 0, buttonPad, 0)
+            background = Style.feedback()
+            setOnClickListener {
+                dialog.dismiss()
+                openNotificationListenerSettings()
+            }
+        }
+        actions.addView(cancel, LinearLayout.LayoutParams(0, -2, 1f))
+        actions.addView(View(this), LinearLayout.LayoutParams(Style.dp(this, 16f), 1))
+        actions.addView(open, LinearLayout.LayoutParams(0, -2, 1f))
+        body.addView(actions, LinearLayout.LayoutParams(-1, -2))
+        dialog = Glass.Builder(this)
+            .setView(body)
+            .setOnCancelListener { pendingNotificationBadgesEnable = false }
+            .create()
+        dialog.show()
+    }
+
+    private fun openNotificationListenerSettings() {
+        pendingNotificationBadgesEnable = true
+        try {
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        } catch (e: ActivityNotFoundException) {
+            pendingNotificationBadgesEnable = false
+            Style.toast(this, "Notification access settings aren't available")
         }
     }
 
@@ -3123,6 +3339,9 @@ internal class HomeActivity : Activity() {
         wallpaper!!.addOnColorsChangedListener(wallpaperColors, main)
         if (catalogDirty) reload()
         if (currentWallpaper == null) refreshSystemBars()
+        NotificationBadgeService.addListener(notificationsChanged)
+        NotificationBadgeService.requestRefresh(this)
+        refreshNotificationBadges()
         widgets.start()
         returnDiagnostics!!.leave("start", diagnosticBegan)
     }
@@ -3132,6 +3351,7 @@ internal class HomeActivity : Activity() {
         super.onResume()
         resumed = true
         refreshNotificationShadeState()
+        refreshNotificationBadgeState()
         highRefresh!!.resume()
         ensureDockArtwork()
         drewSinceResume = false
@@ -3186,6 +3406,7 @@ internal class HomeActivity : Activity() {
         main.removeCallbacks(rotationTick)
         rotation.prefs.unregisterOnSharedPreferenceChangeListener(rotationChanged)
         glassDock!!.hide()
+        NotificationBadgeService.removeListener(notificationsChanged)
         wallpaper!!.removeOnColorsChangedListener(wallpaperColors)
         ++generation
         widgets.stop()
@@ -3302,6 +3523,7 @@ internal class HomeActivity : Activity() {
         private const val DOCK_SIZE_PREF = "dockSizePercent"
         private const val DOCK_SPACING_PREF = "dockSpacingPercent"
         private const val SWIPE_DOWN_NOTIFICATIONS_PREF = "swipeDownNotifications"
+        private const val NOTIFICATION_BADGES_PREF = "notificationBadges"
         private const val SWIPE_UP_APP_PREF = "swipeUpApp"
         private const val ICON_PACK_PREF = "iconPack"
         private val DOCK_SIZES = intArrayOf(100, 115, 130, 150, 175, 200)

@@ -80,6 +80,7 @@ internal object SettingsBackup {
                 values["dockSpacingPercent"] ?: DEFAULT_DOCK_SPACING_PERCENT
             )
             .put("swipeDownNotifications", values["swipeDownNotifications"] ?: false)
+            .put("notificationBadges", values["notificationBadges"] ?: true)
             .put("swipeUpApp", values["swipeUpApp"] ?: "")
             .put("iconPack", values["iconPack"] ?: "")
             .put("icons", jsonArray("icons"))
@@ -171,6 +172,12 @@ internal object SettingsBackup {
                         root.flag("swipeDownNotifications")
                     } else {
                         false
+                    },
+                "notificationBadges" to
+                    if (root.has("notificationBadges")) {
+                        root.flag("notificationBadges")
+                    } else {
+                        true
                     },
                 "swipeUpApp" to
                     if (root.has("swipeUpApp")) {
