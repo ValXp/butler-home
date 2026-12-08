@@ -38,6 +38,13 @@ internal object SettingsBackup {
         return (value as Number).toLong().also { require(it >= 0) }
     }
 
+    private val packagePattern = Regex("[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+")
+
+    private fun packageName(value: String): String {
+        require(packagePattern.matches(value)) { "Invalid package name" }
+        return value
+    }
+
     private fun component(value: String): String {
         val slash = value.indexOf('/')
         require(slash > 0 && slash < value.lastIndex && value.lastIndexOf('/') == slash)
@@ -69,6 +76,7 @@ internal object SettingsBackup {
             .put("dockSizePercent", values["dockSizePercent"] ?: 130)
             .put("swipeDownNotifications", values["swipeDownNotifications"] ?: false)
             .put("swipeUpApp", values["swipeUpApp"] ?: "")
+            .put("iconPack", values["iconPack"] ?: "")
             .put("icons", jsonArray("icons"))
             .put("stacks", stacks)
             .put("hiddenApps", JSONArray(hidden))
@@ -156,6 +164,12 @@ internal object SettingsBackup {
                 "swipeUpApp" to
                     if (root.has("swipeUpApp")) {
                         root.text("swipeUpApp").also { if (it.isNotEmpty()) component(it) }
+                    } else {
+                        ""
+                    },
+                "iconPack" to
+                    if (root.has("iconPack")) {
+                        root.text("iconPack").also { if (it.isNotEmpty()) packageName(it) }
                     } else {
                         ""
                     },

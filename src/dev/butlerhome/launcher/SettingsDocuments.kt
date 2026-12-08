@@ -125,6 +125,8 @@ internal object SettingsDocuments {
             }
         }
         HomeSettings(home).replace(values)
+        HomeArtworkCache.invalidate()
+        IconPack.clearCache()
         // Cleanup is best-effort after publication. Never delete bindings during validation.
         for (id in before - kept) {
             runCatching { host.deleteAppWidgetId(id) }

@@ -15,6 +15,7 @@ fun main() {
     layout["dockSizePercent"] = 175
     layout["swipeDownNotifications"] = true
     layout["swipeUpApp"] = "example.app/.First"
+    layout["iconPack"] = "example.iconpack"
     layout["icons"] =
         """[{"key":"pin","page":1,"x":2,"y":4,"w":1,"h":1,"component":"example.app/.Third"}]"""
     layout["stacks"] =
@@ -52,6 +53,7 @@ fun main() {
     val legacy = JSONObject(original).put("version", 1)
     legacy.remove("swipeDownNotifications")
     legacy.remove("swipeUpApp")
+    legacy.remove("iconPack")
     val legacyGlass = JSONObject().put("frost", 12).put("curvature", 78)
     legacy.put("glass", legacyGlass)
     fun importedTint() =
@@ -78,6 +80,7 @@ fun main() {
         v2[GlassAppearance.KEY] == 86 &&
             v2["swipeDownNotifications"] == false &&
             v2["swipeUpApp"] == "" &&
+            v2["iconPack"] == "" &&
             JSONArray(v2["folders"] as String).getJSONObject(0).getString("name") == "Travel"
     )
     check(GlassAppearance.saved(emptyMap<String, Any>()) == GlassAppearance.DEFAULT_LEVEL)
@@ -166,6 +169,8 @@ fun main() {
             ),
             JSONObject(original).put("swipeUpApp", "invalid").toString(),
             JSONObject(original).put("swipeUpApp", 123).toString(),
+            JSONObject(original).put("iconPack", "invalid").toString(),
+            JSONObject(original).put("iconPack", 123).toString(),
             original + "junk",
             "{}"
         )
@@ -211,7 +216,8 @@ fun main() {
         settings.snapshot()["dock"] == "[]" &&
             settings.snapshot()["hidden"] == emptySet<String>() &&
             settings.snapshot()["swipeDownNotifications"] == false &&
-            settings.snapshot()["swipeUpApp"] == ""
+            settings.snapshot()["swipeUpApp"] == "" &&
+            settings.snapshot()["iconPack"] == ""
     )
     println(
         "Passed full settings round trip, replacement, invalid backups, failed write, and " +

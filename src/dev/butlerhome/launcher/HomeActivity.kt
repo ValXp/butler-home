@@ -82,6 +82,7 @@ import java.io.FileDescriptor
 import java.io.PrintWriter
 import java.text.Collator
 import java.util.Arrays
+import java.util.Calendar
 import java.util.Locale
 import java.util.Stack
 import java.util.WeakHashMap
@@ -153,6 +154,7 @@ internal class HomeActivity : Activity() {
     private var updatingSwipeDownSwitch = false
     private var swipeDownNotifications = false
     private var swipeUpApp = ""
+    private var iconPack = ""
     private var shadeServiceEnabled = false
     private var pendingSwipeDownEnable = false
     private var wallpaper: WallpaperManager? = null
@@ -477,6 +479,7 @@ internal class HomeActivity : Activity() {
         }
         swipeDownNotifications = store.prefs.getBoolean(SWIPE_DOWN_NOTIFICATIONS_PREF, false)
         swipeUpApp = store.prefs.getString(SWIPE_UP_APP_PREF, "").orEmpty()
+        iconPack = store.prefs.getString(ICON_PACK_PREF, "").orEmpty()
         shadeServiceEnabled = NotificationShadeService.isEnabled(this)
         scroll.addView(dock, FrameLayout.LayoutParams(-2, -1))
         glassDock = GlassDock(this, scroll, dockLayer)
@@ -1190,10 +1193,13 @@ internal class HomeActivity : Activity() {
             if (icons.containsKey(key)) persistedReady[key] = icons[key]
         }
         val query = search.text.toString().lowercase(Locale.getDefault())
+        val selectedIconPack = iconPack
+        val dayOfMonth = Calendar.getInstance().get(Calendar.DAY_OF_MONTH)
         loader.execute(
             Runnable catalog@{
                 try {
                     if (ticket != generation) return@catalog
+                    val activePack = IconPack.load(this, selectedIconPack)
                     // A cold process has no ready pixels. Fill saved targets before discovery
                     // or optional wallpaper work; their first view uses a cheap initial.
                     val earlyArtwork = HashMap<String?, ConstantState?>()
@@ -1217,11 +1223,14 @@ internal class HomeActivity : Activity() {
                                 continue
                             }
                             if (saved == null) continue
+                            val targetDp = rasterDp.getOrDefault(key, IconArtwork.DRAWER_DP)
                             val artwork =
                                 IconArtwork.raster(
                                     this,
-                                    loadIcon(saved).newDrawable(resources).mutate(),
-                                    rasterDp.getOrDefault(key, IconArtwork.DRAWER_DP),
+                                    loadIcon(saved, activePack, dayOfMonth, targetDp)
+                                        .newDrawable(resources)
+                                        .mutate(),
+                                    targetDp,
                                     true
                                 )
                             earlyArtwork[key] = artwork
@@ -1254,6 +1263,15 @@ internal class HomeActivity : Activity() {
                         }
                     )
                     val signature = StringBuilder()
+                    signature
+                        .append("iconPack=")
+                        .append(selectedIconPack)
+                        .append('\n')
+                        .append(activePack?.sourceDir.orEmpty())
+                        .append('\n')
+                    if (activePack != null && activePack.filter.calendars.isNotEmpty()) {
+                        signature.append("day=").append(dayOfMonth).append('\n')
+                    }
                     for (app in fresh) {
                         signature
                             .append(id(app))
@@ -1327,11 +1345,15 @@ internal class HomeActivity : Activity() {
                                 val key = id(app)
                                 var artwork = earlyArtwork[key]
                                 if (artwork == null) {
+                                    val targetDp =
+                                        rasterDp.getOrDefault(key, IconArtwork.DRAWER_DP)
                                     artwork =
                                         IconArtwork.raster(
                                             this,
-                                            loadIcon(app).newDrawable(resources).mutate(),
-                                            rasterDp.getOrDefault(key, IconArtwork.DRAWER_DP),
+                                            loadIcon(app, activePack, dayOfMonth, targetDp)
+                                                .newDrawable(resources)
+                                                .mutate(),
+                                            targetDp,
                                             priority.contains(key)
                                         )
                                 }
@@ -1473,20 +1495,35 @@ internal class HomeActivity : Activity() {
         }
     }
 
-    private fun loadIcon(app: LauncherActivityInfo): ConstantState {
-        var icon =
-            try {
-                app.getBadgedIcon(resources.displayMetrics.densityDpi)
-            } catch (unavailable: RuntimeException) {
-                packageManager.defaultActivityIcon
-            }
+    private fun systemIcon(app: LauncherActivityInfo): Drawable = try {
+        app.getBadgedIcon(resources.displayMetrics.densityDpi)
+    } catch (unavailable: RuntimeException) {
+        packageManager.defaultActivityIcon
+    }
+
+    private fun loadIcon(
+        app: LauncherActivityInfo,
+        pack: IconPack.LoadedPack?,
+        dayOfMonth: Int,
+        sizeDp: Int
+    ): ConstantState {
+        val icon =
+            pack?.loadIcon(
+                this,
+                app.componentName,
+                { systemIcon(app) },
+                Style.dp(this, sizeDp.toFloat()),
+                dayOfMonth
+            ) ?: systemIcon(app)
         val state = icon.constantState
         if (state != null) return state
         val size = Style.dp(this, 72f)
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         icon.setBounds(0, 0, size, size)
         icon.draw(Canvas(bitmap))
-        return BitmapDrawable(resources, bitmap).constantState!!
+        val immutable = bitmap.copy(Bitmap.Config.ARGB_8888, false)
+        bitmap.recycle()
+        return BitmapDrawable(resources, immutable).constantState!!
     }
 
     fun icon(app: LauncherActivityInfo): Drawable {
@@ -1518,16 +1555,21 @@ internal class HomeActivity : Activity() {
         val ticket = generation
         if (dockRasterQueued[key] == ticket) return
         dockRasterQueued[key] = ticket
+        val selectedIconPack = iconPack
+        val dayOfMonth = Calendar.getInstance().get(Calendar.DAY_OF_MONTH)
         loader.execute {
             var upgraded: ConstantState? = null
             val previousPriority = Process.getThreadPriority(Process.myTid())
             try {
                 Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
                 if (ticket == generation) {
+                    val activePack = IconPack.load(this, selectedIconPack)
                     upgraded =
                         IconArtwork.raster(
                             this,
-                            loadIcon(app).newDrawable(resources).mutate(),
+                            loadIcon(app, activePack, dayOfMonth, IconArtwork.DOCK_DP)
+                                .newDrawable(resources)
+                                .mutate(),
                             IconArtwork.DOCK_DP,
                             true
                         )
@@ -1735,7 +1777,9 @@ internal class HomeActivity : Activity() {
         }
         folder.members.take(4).forEachIndexed { i, key ->
             val image = ImageView(this)
-            image.setImageDrawable(app(key)?.let { icon(it) } ?: defaultIcon())
+            val memberApp = app(key)
+            image.setImageDrawable(memberApp?.let { icon(it) } ?: defaultIcon())
+            if (memberApp != null) appImages[image] = id(memberApp)
             grid.addView(
                 image,
                 android.widget.GridLayout.LayoutParams(
@@ -2011,6 +2055,29 @@ internal class HomeActivity : Activity() {
         }
 
         addItem("Liquid Glass", ::appearance)
+        val iconPackRow = Style.row(this).apply {
+            minimumHeight = Style.dp(this@HomeActivity, 48f)
+            setPadding(inset, 0, inset, 0)
+            background = Style.feedback()
+            addView(
+                Style.text(this@HomeActivity, "Icon pack", 16, Style.INK),
+                LinearLayout.LayoutParams(0, -2, 1f)
+            )
+            addView(
+                Style.text(this@HomeActivity, iconPackSummary(), 15, Style.MUTED).apply {
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                },
+                LinearLayout.LayoutParams(-2, -2).apply {
+                    marginStart = Style.dp(this@HomeActivity, 12f)
+                }
+            )
+            setOnClickListener {
+                dialog.dismiss()
+                chooseIconPack()
+            }
+        }
+        body.addView(iconPackRow, LinearLayout.LayoutParams(-1, -2))
         addItem("Use as home", ::requestHome)
         addItem("Choose another launcher") {
             try {
@@ -2123,6 +2190,127 @@ internal class HomeActivity : Activity() {
     private fun setSwipeUpApp(component: String) {
         swipeUpApp = component
         store.prefs.edit().putString(SWIPE_UP_APP_PREF, component).apply()
+    }
+
+    private fun iconPackSummary(): String {
+        if (iconPack.isEmpty()) return "Default"
+        return try {
+            val info = packageManager.getApplicationInfo(iconPack, 0)
+            packageManager.getApplicationLabel(info).toString().ifBlank { iconPack }
+        } catch (_: RuntimeException) {
+            "Unavailable"
+        }
+    }
+
+    private fun setIconPack(packageName: String) {
+        if (iconPack == packageName) return
+        iconPack = packageName
+        store.prefs.edit().putString(ICON_PACK_PREF, packageName).apply()
+        HomeArtworkCache.invalidate()
+        if (packageName.isEmpty()) IconPack.clearCache()
+        icons.clear()
+        catalogSignature = ""
+        reload()
+    }
+
+    private fun chooseIconPack() {
+        val packs = IconPack.discover(this)
+        val inset = Style.dp(this, 24f)
+        val iconSize = Style.dp(this, 32f)
+        val body = Style.col(this).apply {
+            setPadding(0, Style.dp(this@HomeActivity, 4f), 0, Style.dp(this@HomeActivity, 8f))
+        }
+        lateinit var dialog: AlertDialog
+
+        fun addPackRow(
+            labelText: String,
+            drawable: Drawable?,
+            selected: Boolean,
+            onPick: () -> Unit
+        ) {
+            val row = Style.row(this).apply {
+                minimumHeight = Style.dp(this@HomeActivity, 48f)
+                setPadding(
+                    inset,
+                    Style.dp(this@HomeActivity, 6f),
+                    inset,
+                    Style.dp(this@HomeActivity, 6f)
+                )
+                background = Style.feedback()
+                setOnClickListener {
+                    onPick()
+                    dialog.dismiss()
+                }
+            }
+            if (drawable != null) {
+                val image = ImageView(this).apply {
+                    setImageDrawable(drawable)
+                }
+                row.addView(
+                    image,
+                    LinearLayout.LayoutParams(iconSize, iconSize).apply {
+                        marginEnd = Style.dp(this@HomeActivity, 14f)
+                    }
+                )
+            }
+            row.addView(
+                Style.text(this, labelText, 16, Style.INK).apply {
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                },
+                LinearLayout.LayoutParams(0, -2, 1f)
+            )
+            if (selected) {
+                row.addView(
+                    Style.title(this, "✓", 18).apply {
+                        setTextColor(Style.accent(this@HomeActivity))
+                    },
+                    LinearLayout.LayoutParams(-2, -2).apply {
+                        marginStart = Style.dp(this@HomeActivity, 12f)
+                    }
+                )
+            }
+            body.addView(row, LinearLayout.LayoutParams(-1, -2))
+        }
+
+        val defaultIconDrawable =
+            try {
+                getDrawable(R.drawable.ic_home)
+            } catch (_: RuntimeException) {
+                null
+            }
+        addPackRow("Default", defaultIconDrawable, iconPack.isEmpty()) {
+            setIconPack("")
+        }
+        for (pack in packs) {
+            addPackRow(pack.label, pack.icon, pack.packageName == iconPack) {
+                setIconPack(pack.packageName)
+            }
+        }
+        if (packs.isEmpty()) {
+            val note =
+                Style.text(
+                    this,
+                    "No icon packs installed yet. Install an Android icon pack app to see it here.",
+                    14,
+                    Style.MUTED
+                ).apply {
+                    setPadding(
+                        inset,
+                        Style.dp(this@HomeActivity, 8f),
+                        inset,
+                        Style.dp(this@HomeActivity, 4f)
+                    )
+                }
+            body.addView(note, LinearLayout.LayoutParams(-1, -2))
+        }
+        val scroll = ScrollView(this).apply { addView(body) }
+        dialog = Glass.Builder(this)
+            .setTitle("Icon pack")
+            .setView(scroll)
+            .setNegativeButton("Cancel", null)
+            .create()
+        dialog.show()
     }
 
     private fun chooseSwipeUpApp() {
@@ -2978,6 +3166,7 @@ internal class HomeActivity : Activity() {
         private const val DOCK_SIZE_PREF = "dockSizePercent"
         private const val SWIPE_DOWN_NOTIFICATIONS_PREF = "swipeDownNotifications"
         private const val SWIPE_UP_APP_PREF = "swipeUpApp"
+        private const val ICON_PACK_PREF = "iconPack"
         private val DOCK_SIZES = intArrayOf(100, 115, 130, 150, 175, 200)
         const val WALLPAPER_FADE_MS: Long = 1500
     }

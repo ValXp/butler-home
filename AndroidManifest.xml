@@ -1,10 +1,26 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.butlerhome.launcher" android:versionCode="52" android:versionName="0.52">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.butlerhome.launcher" android:versionCode="53" android:versionName="0.53">
   <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="36" />
   <uses-permission android:name="android.permission.BIND_APPWIDGET" />
   <uses-permission android:name="android.permission.SET_WALLPAPER" />
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
   <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
-  <queries><intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent></queries>
+  <queries>
+    <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
+    <intent><action android:name="org.adw.launcher.THEMES"/></intent>
+    <intent><action android:name="org.adw.launcher.icons.ACTION_PICK_ICON"/></intent>
+    <intent><action android:name="com.novalauncher.THEME"/></intent>
+    <intent><action android:name="com.anddoes.launcher.THEME"/></intent>
+    <intent><action android:name="com.gau.go.launcherex.theme"/></intent>
+    <intent><action android:name="com.teslacoilsw.launcher.THEME"/></intent>
+    <intent><action android:name="com.dlto.atom.launcher.THEME"/></intent>
+    <intent><action android:name="com.fede.launcher.THEME_ICONPACK"/></intent>
+    <intent><action android:name="com.lge.launcher2.THEME"/></intent>
+    <intent><action android:name="ginlemon.smartlauncher.THEMES"/></intent>
+    <intent><action android:name="com.sonymobile.home.ICON_PACK"/></intent>
+    <intent><action android:name="com.phonemetra.turbo.launcher.icons.ACTION_PICK_ICON"/></intent>
+    <intent><action android:name="ch.deletescape.lawnchair.ICONPACK"/></intent>
+    <intent><action android:name="net.oneplus.launcher.icons.ACTION_PICK_ICON"/></intent>
+  </queries>
   <application android:label="Butler Home" android:icon="@drawable/ic_home" android:theme="@style/HomeTheme" android:allowBackup="false" android:supportsRtl="true">
     <!-- Home owns its wallpaper and glass colors. Keep its window alive when the
          wallpaper-driven system palette replaces Android's resource overlays. -->
